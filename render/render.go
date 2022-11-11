@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-type Pixel struct {
+type pixel struct {
 	x, y int
 }
 
@@ -19,7 +19,7 @@ func Render(camera *Camera, samplesPerPixel int, seed int, imageWidth, imageHeig
 		samples = append(samples, rng.RandomInUnitDisk())
 	}
 
-	in := make(chan Pixel)
+	in := make(chan pixel)
 	var wg sync.WaitGroup
 	scale := 1.0 / float64(len(samples))
 	zero := Vec3{0, 0, 0}
@@ -30,7 +30,7 @@ func Render(camera *Camera, samplesPerPixel int, seed int, imageWidth, imageHeig
 		rayColor := GetRayColor(ray, bgColor, world, lights, maxDepth, r)
 		return rayColor
 	}
-	renderPixel := func(p Pixel, r *RandExt) {
+	renderPixel := func(p pixel, r *RandExt) {
 		sumColor := &zero
 		for _, s := range samples {
 			u := (float64(p.x) + s.X) / float64(imageWidth-1)
@@ -63,7 +63,7 @@ func Render(camera *Camera, samplesPerPixel int, seed int, imageWidth, imageHeig
 	}
 	for j := 0; j < imageHeight; j++ {
 		for i := 0; i < imageWidth; i++ {
-			in <- Pixel{i, j}
+			in <- pixel{i, j}
 		}
 	}
 	close(in)

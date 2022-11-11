@@ -5,13 +5,13 @@ import (
 	"sort"
 )
 
-type Bvh struct {
+type bvh struct {
 	left, right Hittable
 	box         *Aabb
 	hittableNoPdf
 }
 
-func (this *Bvh) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *bvh) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	if !this.box.Hit(ray, tMin, tMax) {
 		return false, nil
 	}
@@ -26,18 +26,18 @@ func (this *Bvh) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return hitLeft, r1
 }
 
-func (this *Bvh) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *bvh) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, this.box
 }
 
-func MakeBvh(objects []Hittable, t0, t1 float64, rng *RandExt) *Bvh {
+func MakeBvh(objects []Hittable, t0, t1 float64, rng *RandExt) Hittable {
 	if len(objects) == 0 {
 		return nil
 	}
 	if len(objects) == 1 {
 		first := objects[0]
 		_, box := first.boundingBox(t0, t1)
-		return &Bvh{first, first, box, hittableNoPdf{}}
+		return &bvh{first, first, box, hittableNoPdf{}}
 	}
 	axis := rng.Intn(3)
 	if axis == 0 {
@@ -65,9 +65,5 @@ func MakeBvh(objects []Hittable, t0, t1 float64, rng *RandExt) *Bvh {
 	_, box1 := left.boundingBox(t0, t1)
 	_, box2 := right.boundingBox(t0, t1)
 	box := SurroundingBox(box1, box2)
-	return &Bvh{left, right, box, hittableNoPdf{}}
-}
-
-func MakeBvhFromList(list *HittableList, t0, t1 float64, r *RandExt) *Bvh {
-	return MakeBvh(list.Objects, t0, t1, r)
+	return &bvh{left, right, box, hittableNoPdf{}}
 }

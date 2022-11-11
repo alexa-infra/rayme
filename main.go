@@ -114,7 +114,7 @@ func randomScene() Hittable {
 
 	world := &HittableList{
 		[]Hittable{
-			&Sphere{MakePoint3(0.0, -1000, 0.0), 1000.0, ground},
+			MakeSphere(MakePoint3(0.0, -1000, 0.0), 1000.0, ground),
 		},
 	}
 	ref := MakePoint3(4, 0.2, 0)
@@ -128,20 +128,20 @@ func randomScene() Hittable {
 					mat := MakeLambertianSolidColor(albedo)
 					if chooseMat > 0.7 {
 						center2 := center.Move(&Vec3{0, rng.Between(0.0, 0.5), 0.0})
-						sphere := &MovingSphere{center, center2, 0.2, 0.0, 1.0, mat}
+						sphere := MakeMovingSphere(center, center2, 0.2, 0.0, 1.0, mat)
 						world.Objects = append(world.Objects, sphere)
 					} else {
-						sphere := &Sphere{center, 0.2, mat}
+						sphere := MakeSphere(center, 0.2, mat)
 						world.Objects = append(world.Objects, sphere)
 					}
 				} else if chooseMat > 0.95 {
 					albedo := &Vec3{rng.Between(0.5, 1.0), rng.Between(0.5, 1.0), rng.Between(0.5, 1.0)}
 					fuzz := rng.Between(0.0, 0.5)
 					mat := MakeMetal(albedo, fuzz)
-					sphere := &Sphere{center, 0.2, mat}
+					sphere := MakeSphere(center, 0.2, mat)
 					world.Objects = append(world.Objects, sphere)
 				} else {
-					sphere := &Sphere{center, 0.2, glass}
+					sphere := MakeSphere(center, 0.2, glass)
 					world.Objects = append(world.Objects, sphere)
 				}
 			}
@@ -151,14 +151,14 @@ func randomScene() Hittable {
 
 	material2 := MakeLambertianSolidColor(&Vec3{0.4, 0.2, 0.1})
 	material3 := MakeMetal(&Vec3{0.7, 0.6, 0.5}, 0.0)
-	sphere1 := &Sphere{MakePoint3(0, 1, 0), 1.0, glass}
-	sphere2 := &Sphere{MakePoint3(-4, 1, 0), 1.0, material2}
-	sphere3 := &Sphere{MakePoint3(4, 1, 0), 1.0, material3}
+	sphere1 := MakeSphere(MakePoint3(0, 1, 0), 1.0, glass)
+	sphere2 := MakeSphere(MakePoint3(-4, 1, 0), 1.0, material2)
+	sphere3 := MakeSphere(MakePoint3(4, 1, 0), 1.0, material3)
 	world.Objects = append(world.Objects, sphere1)
 	world.Objects = append(world.Objects, sphere2)
 	world.Objects = append(world.Objects, sphere3)
 
-	bvh := MakeBvhFromList(world, 0.0, 1.0, rng)
+	bvh := MakeBvh(world.Objects, 0.0, 1.0, rng)
 	return bvh
 }
 
@@ -168,12 +168,12 @@ func twoSpheresScene() (world, light Hittable) {
 	checker := MakeCheckerTexture3d(1.0, &Vec3{0.2, 0.3, 0.1}, &Vec3{0.9, 0.9, 0.9})
 	material2 := MakeLambertianTexture(checker)
 	lightMat := MakeDiffuseLightFromColor(&Vec3{15, 15, 15})
-	light = &Sphere{MakePoint3(3.0, 25, 1.0), 3.0, lightMat}
+	light = MakeSphere(MakePoint3(3.0, 25, 1.0), 3.0, lightMat)
 	world = &HittableList{
 		[]Hittable{
-			&Sphere{MakePoint3(0.0, -1000, 0.0), 1000.0, material2},
-			&Sphere{MakePoint3(0.0, 2, 0.0), 2.0, red},
-			&Sphere{MakePoint3(3.0, 1, -1.0), 1.0, blue},
+			MakeSphere(MakePoint3(0.0, -1000, 0.0), 1000.0, material2),
+			MakeSphere(MakePoint3(0.0, 2, 0.0), 2.0, red),
+			MakeSphere(MakePoint3(3.0, 1, -1.0), 1.0, blue),
 			light,
 		},
 	}
@@ -188,7 +188,7 @@ func earthSphereScene() Hittable {
 	material := MakeLambertianTexture(tex)
 	world := &HittableList{
 		[]Hittable{
-			&Sphere{MakePoint3(0.0, 0.0, 0.0), 2.0, material},
+			MakeSphere(MakePoint3(0.0, 0.0, 0.0), 2.0, material),
 		},
 	}
 	return world
@@ -201,8 +201,8 @@ func simpleLight() (world, lights Hittable) {
 	lights = MakeRectXZ(-10, -10, 10, 10, 15, nil)
 	world = &HittableList{
 		[]Hittable{
-			&Sphere{MakePoint3(0.0, -1000, 0.0), 1000.0, material1},
-			&Sphere{MakePoint3(0.0, 2, 0.0), 2.0, material1},
+			MakeSphere(MakePoint3(0.0, -1000, 0.0), 1000.0, material1),
+			MakeSphere(MakePoint3(0.0, 2, 0.0), 2.0, material1),
 			MakeFlipFace(MakeRectXZ(-10, -10, 10, 10, 15, difflight)),
 		},
 	}
@@ -260,8 +260,8 @@ func meshDemo() (world, lights Hittable) {
 	}
 	world = &HittableList{
 		[]Hittable{
-			&Sphere{MakePoint3(0.0, -1000, 0.0), 1000.0, material1},
-			&Sphere{MakePoint3(2.0, 0.5, 1.0), 0.5, red},
+			MakeSphere(MakePoint3(0.0, -1000, 0.0), 1000.0, material1),
+			MakeSphere(MakePoint3(2.0, 0.5, 1.0), 0.5, red),
 			MakeTranslate(mesh, &Vec3{0.5, 1, 1}),
 			MakeFlipFace(MakeRectXZ(-10, -10, 10, 10, 25, difflight)),
 		},

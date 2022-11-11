@@ -39,10 +39,14 @@ func (this *hittableNoPdf) random(origin *Point3, rng *RandExt) *Vec3 {
 	return &Vec3{1, 0, 0}
 }
 
-type Sphere struct {
+type sphereObject struct {
 	Center *Point3
 	Radius float64
 	Material
+}
+
+func MakeSphere(center *Point3, radius float64, material Material) Hittable {
+	return &sphereObject{center, radius, material}
 }
 
 func getSphereUv(p *Vec3) (u, v float64) {
@@ -53,7 +57,7 @@ func getSphereUv(p *Vec3) (u, v float64) {
 	return
 }
 
-func (this *Sphere) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *sphereObject) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	oc := GetDirection(this.Center, ray.Origin)
 	a := Dot(ray.Direction, ray.Direction)
 	h := Dot(oc, ray.Direction)
@@ -84,7 +88,7 @@ func (this *Sphere) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return true, MakeHitRecord(ray, root, hitPoint, normal, this.Material, u, v)
 }
 
-func (this *Sphere) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *sphereObject) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	r := this.Radius * math.Sqrt2
 	radius := &Vec3{r, r, r}
 	aabb := &Aabb{
@@ -94,7 +98,7 @@ func (this *Sphere) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, aabb
 }
 
-func (this *Sphere) pdfValue(origin *Point3, v *Vec3) float64 {
+func (this *sphereObject) pdfValue(origin *Point3, v *Vec3) float64 {
 	hit, _ := this.hit(MakeRayFromDirection(origin, v, 0), 0.001, 10000)
 	if !hit {
 		return 0.0
@@ -105,48 +109,52 @@ func (this *Sphere) pdfValue(origin *Point3, v *Vec3) float64 {
 	return 1 / solidAngle
 }
 
-func (this *Sphere) random(origin *Point3, rng *RandExt) *Vec3 {
+func (this *sphereObject) random(origin *Point3, rng *RandExt) *Vec3 {
 	dir := GetDirection(origin, this.Center)
 	distance2 := dir.Length2()
 	uvw := BuildOnbFromW(dir)
 	return uvw.Local(rng.RandomToSphere(this.Radius, distance2))
 }
 
-type MovingSphere struct {
+type movingSphere struct {
 	Center0, Center1 *Point3
 	Radius           float64
 	Time0, Time1     float64
 	Material
 }
 
-func (this *MovingSphere) center(time float64) *Point3 {
+func MakeMovingSphere(center0, center1 *Point3, radius, t0, t1 float64, m Material) Hittable {
+	return &movingSphere{center0, center1, radius, t0, t1, m}
+}
+
+func (this *movingSphere) center(time float64) *Point3 {
 	scale := (time - this.Time0) / (this.Time1 - this.Time0)
 	dir := GetDirection(this.Center0, this.Center1)
 	return this.Center0.Move(dir.Mul(scale))
 }
 
-func (this *MovingSphere) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *movingSphere) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	c := this.center(ray.Time)
-	sphere := Sphere{c, this.Radius, this.Material}
+	sphere := MakeSphere(c, this.Radius, this.Material)
 	return sphere.hit(ray, tMin, tMax)
 }
 
-func (this *MovingSphere) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *movingSphere) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	center0 := this.center(t0)
-	sphere0 := Sphere{center0, this.Radius, this.Material}
+	sphere0 := MakeSphere(center0, this.Radius, this.Material)
 	_, aabb0 := sphere0.boundingBox(t0, t1)
 
 	center1 := this.center(t1)
-	sphere1 := Sphere{center1, this.Radius, this.Material}
+	sphere1 := MakeSphere(center1, this.Radius, this.Material)
 	_, aabb1 := sphere1.boundingBox(t0, t1)
 	return true, SurroundingBox(aabb0, aabb1)
 }
 
-func (this *MovingSphere) pdfValue(origin *Point3, v *Vec3) float64 {
+func (this *movingSphere) pdfValue(origin *Point3, v *Vec3) float64 {
 	return 0.0
 }
 
-func (this *MovingSphere) random(origin *Point3, rng *RandExt) *Vec3 {
+func (this *movingSphere) random(origin *Point3, rng *RandExt) *Vec3 {
 	return &Vec3{1, 0, 0}
 }
 
@@ -230,24 +238,24 @@ func GetRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, depth i
 	return GetRayColor(srec.specular, bgColor, world, lights, depth-1, rng).MulVec(srec.attenuation).Add(emitted)
 }
 
-type RectXY struct {
+type rectXY struct {
 	x0, y0 float64
 	x1, y1 float64
 	k      float64
 	Material
 }
 
-func MakeRectXY(x0, y0, x1, y1, k float64, m Material) *RectXY {
-	return &RectXY{x0, y0, x1, y1, k, m}
+func MakeRectXY(x0, y0, x1, y1, k float64, m Material) Hittable {
+	return &rectXY{x0, y0, x1, y1, k, m}
 }
 
-func (this *RectXY) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *rectXY) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	a := MakePoint3(this.x0, this.y0, this.k-0.0001)
 	b := MakePoint3(this.x1, this.y1, this.k+0.0001)
 	return true, &Aabb{a, b}
 }
 
-func (this *RectXY) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *rectXY) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	t := (this.k - ray.Origin.Z) / ray.Direction.Z
 	if t < tMin || t > tMax {
 		return false, nil
@@ -264,7 +272,7 @@ func (this *RectXY) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return true, MakeHitRecord(ray, t, hitPoint, normal, this.Material, u, v)
 }
 
-func (this *RectXY) pdfValue(origin *Point3, v *Vec3) float64 {
+func (this *rectXY) pdfValue(origin *Point3, v *Vec3) float64 {
 	hit, rec := this.hit(MakeRayFromDirection(origin, v, 0), 0.001, 10000)
 	if !hit {
 		return 0.0
@@ -275,29 +283,29 @@ func (this *RectXY) pdfValue(origin *Point3, v *Vec3) float64 {
 	return distance2 / (cosine * area)
 }
 
-func (this *RectXY) random(origin *Point3, rng *RandExt) *Vec3 {
+func (this *rectXY) random(origin *Point3, rng *RandExt) *Vec3 {
 	randomPoint := MakePoint3(rng.Between(this.x0, this.x1), rng.Between(this.y0, this.y1), this.k)
 	return GetDirection(origin, randomPoint)
 }
 
-type RectXZ struct {
+type rectXZ struct {
 	x0, z0 float64
 	x1, z1 float64
 	k      float64
 	Material
 }
 
-func MakeRectXZ(x0, z0, x1, z1, k float64, m Material) *RectXZ {
-	return &RectXZ{x0, z0, x1, z1, k, m}
+func MakeRectXZ(x0, z0, x1, z1, k float64, m Material) Hittable {
+	return &rectXZ{x0, z0, x1, z1, k, m}
 }
 
-func (this *RectXZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *rectXZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	a := MakePoint3(this.x0, this.k-0.0001, this.z0)
 	b := MakePoint3(this.x1, this.k+0.0001, this.z1)
 	return true, &Aabb{a, b}
 }
 
-func (this *RectXZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *rectXZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	t := (this.k - ray.Origin.Y) / ray.Direction.Y
 	if t < tMin || t > tMax {
 		return false, nil
@@ -314,7 +322,7 @@ func (this *RectXZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return true, MakeHitRecord(ray, t, hitPoint, normal, this.Material, u, v)
 }
 
-func (this *RectXZ) pdfValue(origin *Point3, v *Vec3) float64 {
+func (this *rectXZ) pdfValue(origin *Point3, v *Vec3) float64 {
 	hit, rec := this.hit(MakeRayFromDirection(origin, v, 0), 0.001, 10000)
 	if !hit {
 		return 0.0
@@ -325,29 +333,29 @@ func (this *RectXZ) pdfValue(origin *Point3, v *Vec3) float64 {
 	return distance2 / (cosine * area)
 }
 
-func (this *RectXZ) random(origin *Point3, rng *RandExt) *Vec3 {
+func (this *rectXZ) random(origin *Point3, rng *RandExt) *Vec3 {
 	randomPoint := MakePoint3(rng.Between(this.x0, this.x1), this.k, rng.Between(this.z0, this.z1))
 	return GetDirection(origin, randomPoint)
 }
 
-type RectYZ struct {
+type rectYZ struct {
 	y0, z0 float64
 	y1, z1 float64
 	k      float64
 	Material
 }
 
-func MakeRectYZ(y0, z0, y1, z1, k float64, m Material) *RectYZ {
-	return &RectYZ{y0, z0, y1, z1, k, m}
+func MakeRectYZ(y0, z0, y1, z1, k float64, m Material) Hittable {
+	return &rectYZ{y0, z0, y1, z1, k, m}
 }
 
-func (this *RectYZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *rectYZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	a := MakePoint3(this.k-1.0001, this.y0, this.z0)
 	b := MakePoint3(this.k+0.0001, this.y1, this.z1)
 	return true, &Aabb{a, b}
 }
 
-func (this *RectYZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *rectYZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	t := (this.k - ray.Origin.X) / ray.Direction.X
 	if t < tMin || t > tMax {
 		return false, nil
@@ -364,7 +372,7 @@ func (this *RectYZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return true, MakeHitRecord(ray, t, hitPoint, normal, this.Material, u, v)
 }
 
-func (this *RectYZ) pdfValue(origin *Point3, v *Vec3) float64 {
+func (this *rectYZ) pdfValue(origin *Point3, v *Vec3) float64 {
 	hit, rec := this.hit(MakeRayFromDirection(origin, v, 0), 0.001, 10000)
 	if !hit {
 		return 0.0
@@ -375,26 +383,26 @@ func (this *RectYZ) pdfValue(origin *Point3, v *Vec3) float64 {
 	return distance2 / (cosine * area)
 }
 
-func (this *RectYZ) random(origin *Point3, rng *RandExt) *Vec3 {
+func (this *rectYZ) random(origin *Point3, rng *RandExt) *Vec3 {
 	randomPoint := MakePoint3(this.k, rng.Between(this.y0, this.y1), rng.Between(this.z0, this.z1))
 	return GetDirection(origin, randomPoint)
 }
 
-type Box struct {
+type boxObject struct {
 	min, max *Point3
 	sides    HittableList
 	hittableNoPdf
 }
 
-func (this *Box) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *boxObject) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return this.sides.hit(r, tMin, tMax)
 }
 
-func (this *Box) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *boxObject) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, &Aabb{this.min, this.max}
 }
 
-func MakeBox(p0, p1 *Point3, m Material) *Box {
+func MakeBox(p0, p1 *Point3, m Material) Hittable {
 	sides := HittableList{
 		[]Hittable{
 			MakeRectXY(p0.X, p0.Y, p1.X, p1.Y, p1.Z, m),
@@ -405,15 +413,15 @@ func MakeBox(p0, p1 *Point3, m Material) *Box {
 			MakeRectYZ(p0.Y, p0.Z, p1.Y, p1.Z, p0.X, m),
 		},
 	}
-	return &Box{p0, p1, sides, hittableNoPdf{}}
+	return &boxObject{p0, p1, sides, hittableNoPdf{}}
 }
 
-type Translate struct {
+type translate struct {
 	obj    Hittable
 	offset *Vec3
 }
 
-func (this *Translate) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *translate) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	ray := MakeRayFromDirection(r.Origin.Move(this.offset.Mul(-1)), r.Direction, r.Time)
 	hit, rec := this.obj.hit(ray, tMin, tMax)
 	if !hit {
@@ -422,7 +430,7 @@ func (this *Translate) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return true, MakeHitRecord(ray, rec.t, rec.p.Move(this.offset), rec.n, rec.Material, rec.u, rec.v)
 }
 
-func (this *Translate) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *translate) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	ok, box := this.obj.boundingBox(t0, t1)
 	if !ok {
 		return false, nil
@@ -430,19 +438,19 @@ func (this *Translate) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, &Aabb{box.Min.Move(this.offset), box.Max.Move(this.offset)}
 }
 
-func MakeTranslate(obj Hittable, displacement *Vec3) *Translate {
-	return &Translate{obj, displacement}
+func MakeTranslate(obj Hittable, displacement *Vec3) Hittable {
+	return &translate{obj, displacement}
 }
 
-func (this *Translate) pdfValue(origin *Point3, v *Vec3) float64 {
+func (this *translate) pdfValue(origin *Point3, v *Vec3) float64 {
 	return this.obj.pdfValue(origin.Move(this.offset), v)
 }
 
-func (this *Translate) random(origin *Point3, rng *RandExt) *Vec3 {
+func (this *translate) random(origin *Point3, rng *RandExt) *Vec3 {
 	return this.obj.random(origin.Move(this.offset), rng)
 }
 
-type RotateY struct {
+type rotateY struct {
 	obj                Hittable
 	sinTheta, cosTheta float64
 	hasBox             bool
@@ -450,7 +458,7 @@ type RotateY struct {
 	hittableNoPdf
 }
 
-func MakeRotateY(obj Hittable, angle float64) *RotateY {
+func MakeRotateY(obj Hittable, angle float64) Hittable {
 	radians := DegreesToRadians(angle)
 	sinTheta := math.Sin(radians)
 	cosTheta := math.Cos(radians)
@@ -470,18 +478,18 @@ func MakeRotateY(obj Hittable, angle float64) *RotateY {
 		}
 	}
 	bbox := aabbBuilder.GetBox()
-	return &RotateY{obj, sinTheta, cosTheta, hasBox, bbox, hittableNoPdf{}}
+	return &rotateY{obj, sinTheta, cosTheta, hasBox, bbox, hittableNoPdf{}}
 }
 
-func (this *RotateY) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *rotateY) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return this.hasBox, this.bbox
 }
 
-func (this *RotateY) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *rotateY) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	origin := MakePoint3(
-		this.cosTheta*r.Origin.X - this.sinTheta*r.Origin.Z,
+		this.cosTheta*r.Origin.X-this.sinTheta*r.Origin.Z,
 		r.Origin.Y,
-		this.sinTheta*r.Origin.X + this.cosTheta*r.Origin.Z,
+		this.sinTheta*r.Origin.X+this.cosTheta*r.Origin.Z,
 	)
 	direction := &Vec3{
 		this.cosTheta*r.Direction.X - this.sinTheta*r.Direction.Z,
@@ -496,9 +504,9 @@ func (this *RotateY) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	}
 
 	p := MakePoint3(
-		this.cosTheta*rec.p.X + this.sinTheta*rec.p.Z,
+		this.cosTheta*rec.p.X+this.sinTheta*rec.p.Z,
 		rec.p.Y,
-		-this.sinTheta*rec.p.X + this.cosTheta*rec.p.Z,
+		-this.sinTheta*rec.p.X+this.cosTheta*rec.p.Z,
 	)
 	normal := &Vec3{
 		this.cosTheta*rec.n.X + this.sinTheta*rec.n.Z,
@@ -508,16 +516,16 @@ func (this *RotateY) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return true, MakeHitRecord(rotated, rec.t, p, normal, rec.Material, rec.u, rec.v)
 }
 
-type FlipFace struct {
+type flipFace struct {
 	obj Hittable
 	hittableNoPdf
 }
 
-func (this *FlipFace) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *flipFace) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return this.obj.boundingBox(t0, t1)
 }
 
-func (this *FlipFace) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *flipFace) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	hit, rec := this.obj.hit(r, tMin, tMax)
 	if !hit {
 		return false, nil
@@ -526,6 +534,6 @@ func (this *FlipFace) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return hit, rec
 }
 
-func MakeFlipFace(obj Hittable) *FlipFace {
-	return &FlipFace{obj, hittableNoPdf{}}
+func MakeFlipFace(obj Hittable) Hittable {
+	return &flipFace{obj, hittableNoPdf{}}
 }
