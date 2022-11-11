@@ -6,29 +6,42 @@ import (
 )
 
 type Camera struct {
+	lensRadius      float64
+	focusDist       float64
+	viewportHeight  float64
+	viewportWidth   float64
+	t1, t2          float64
 	origin          *Point3
 	horizontal      *Vec3
 	vertical        *Vec3
 	lowerLeftCorner *Point3
 	onb             *Onb
-	lensRadius      float64
-	t1, t2          float64
 }
 
-func MakeCamera(lookFrom, lookAt *Point3, vup *Vec3, vfov float64, aspectRatio float64, aperture float64, focusDist float64, t1, t2 float64) *Camera {
+func MakeCamera(vfov, aspectRatio, aperture, focusDist float64, t1, t2 float64) *Camera {
 	theta := DegreesToRadians(vfov)
 	h := math.Tan(theta / 2.0)
 	viewportHeight := 2.0 * h
 	viewportWidth := aspectRatio * viewportHeight
-	dir := GetDirection(lookAt, lookFrom) // note, negative
-	onb := MakeOnbFromDirection(dir, vup)
-	origin := lookFrom
-	horizontal := onb.U.Mul(viewportWidth * focusDist)
-	vertical := onb.V.Mul(viewportHeight * focusDist)
-	forward := onb.W.Mul(-focusDist)
-	lowerLeftCorner := origin.Move(horizontal.Mul(-0.5)).Move(vertical.Mul(-0.5)).Move(forward)
 	lensRadius := aperture / 2.0
-	return &Camera{origin, horizontal, vertical, lowerLeftCorner, onb, lensRadius, t1, t2}
+	return &Camera{lensRadius, focusDist, viewportHeight, viewportWidth, t1, t2, nil, nil, nil, nil, nil}
+}
+
+func (c *Camera) LookAt(point, origin *Point3, up *Vec3) {
+	dir := GetDirection(point, origin) // note, negative
+	onb := MakeOnbFromDirection(dir, up)
+	horizontal := onb.U.Mul(c.viewportWidth * c.focusDist)
+	vertical := onb.V.Mul(c.viewportHeight * c.focusDist)
+	forward := onb.W.Mul(-c.focusDist)
+	c.lowerLeftCorner = origin.Move(horizontal.Mul(-0.5)).Move(vertical.Mul(-0.5)).Move(forward)
+	c.onb = onb
+	c.horizontal = horizontal
+	c.vertical = vertical
+	c.origin = origin
+}
+
+func (c *Camera) getTargetCoord(s, t float64) *Point3 {
+	return c.lowerLeftCorner.Move(c.horizontal.Mul(s)).Move(c.vertical.Mul(t))
 }
 
 func (c *Camera) CastRay(s, t float64, rng *RandExt) *Ray {
@@ -38,6 +51,6 @@ func (c *Camera) CastRay(s, t float64, rng *RandExt) *Ray {
 		offset := c.onb.Local(rd)
 		origin = origin.Move(offset)
 	}
-	target := c.lowerLeftCorner.Move(c.horizontal.Mul(s)).Move(c.vertical.Mul(t))
+	target := c.getTargetCoord(s, t)
 	return MakeRayFromPoints(origin, target, rng.Between(c.t1, c.t2))
 }

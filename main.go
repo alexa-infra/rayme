@@ -92,7 +92,8 @@ func main() {
 		fmt.Println("unknown sceneID")
 		os.Exit(1)
 	}
-	camera := MakeCamera(lookFrom, lookAt, &Vec3{0, 1, 0}, vfov, aspectRatio, aperture, distToFocus, 0.0, 1.0)
+	camera := MakeCamera(vfov, aspectRatio, aperture, distToFocus, 0.0, 1.0)
+	camera.LookAt(lookAt, lookFrom, &Vec3{0, 1, 0})
 	imageHeight := int(float64(imageWidth) / aspectRatio)
 
 	startFull := time.Now()
