@@ -14,6 +14,8 @@ type MixturePdf struct {
 	a, b Pdf
 }
 
+var _ Pdf = (*MixturePdf)(nil)
+
 func (this *MixturePdf) value(direction *Vec3) float64 {
 	return 0.5*this.a.value(direction) + 0.5*this.b.value(direction)
 }
@@ -32,6 +34,8 @@ func MakeMixturePdf(a, b Pdf) *MixturePdf {
 type CosinePdf struct {
 	uvw *Onb
 }
+
+var _ Pdf = (*CosinePdf)(nil)
 
 func (this *CosinePdf) value(direction *Vec3) float64 {
 	cosine := Dot(direction.Normalize(), this.uvw.W)
@@ -53,6 +57,8 @@ type HittablePdf struct {
 	obj    Hittable
 	origin *Point3
 }
+
+var _ Pdf = (*HittablePdf)(nil)
 
 func (this *HittablePdf) value(direction *Vec3) float64 {
 	return this.obj.pdfValue(this.origin, direction)

@@ -30,6 +30,8 @@ type lambertianMaterial struct {
 	albedo Texture
 }
 
+var _ Material = (*lambertianMaterial)(nil)
+
 func MakeLambertianSolidColor(albedo *Vec3) Material {
 	t := MakeSolidColor(albedo)
 	return &lambertianMaterial{t}
@@ -71,6 +73,8 @@ type metalMaterial struct {
 	materialNoPdf
 }
 
+var _ Material = (*metalMaterial)(nil)
+
 func MakeMetal(albedo *Vec3, fuzz float64) Material {
 	return &metalMaterial{albedo, fuzz, materialNoPdf{}}
 }
@@ -104,6 +108,8 @@ type dielectricMaterial struct {
 	materialNoPdf
 }
 
+var _ Material = (*dielectricMaterial)(nil)
+
 func MakeDielectric(ri float64) Material {
 	return &dielectricMaterial{ri, materialNoPdf{}}
 }
@@ -136,6 +142,8 @@ type diffuseLightMaterial struct {
 	emit Texture
 	materialNoPdf
 }
+
+var _ Material = (*diffuseLightMaterial)(nil)
 
 func MakeDiffuseLightFromTexture(emit Texture) Material {
 	return &diffuseLightMaterial{emit, materialNoPdf{}}

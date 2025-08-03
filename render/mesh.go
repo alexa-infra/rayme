@@ -20,6 +20,8 @@ type Triangle struct {
 	material   Material
 }
 
+var _ Hittable = (*Triangle)(nil)
+
 func MakeMeshBuilder() *MeshBuilder {
 	indexArr := []int{}
 	posArr := []*Point3{}

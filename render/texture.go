@@ -16,6 +16,8 @@ type solidColor struct {
 	color *Vec3
 }
 
+var _ Texture = (*solidColor)(nil)
+
 func (this *solidColor) GetValue(u, v float64, p *Point3) *Vec3 {
 	return this.color
 }
@@ -28,6 +30,8 @@ type checkerTexture3d struct {
 	scale     float64
 	odd, even *Vec3
 }
+
+var _ Texture = (*checkerTexture3d)(nil)
 
 func MakeCheckerTexture3d(scale float64, odd, even *Vec3) Texture {
 	return &checkerTexture3d{scale, odd, even}
@@ -48,6 +52,8 @@ type checkerTexture2d struct {
 	odd, even *Vec3
 }
 
+var _ Texture = (*checkerTexture2d)(nil)
+
 func MakeCheckerTexture2d(scale float64, odd, even *Vec3) Texture {
 	return &checkerTexture2d{scale, odd, even}
 }
@@ -66,6 +72,8 @@ type noiseTexture struct {
 	scale  float64
 }
 
+var _ Texture = (*noiseTexture)(nil)
+
 func MakeNoiseTexture(scale float64, r *RandExt) Texture {
 	return &noiseTexture{MakePerlin(r), scale}
 }
@@ -79,6 +87,8 @@ func (this *noiseTexture) GetValue(u, v float64, p *Point3) *Vec3 {
 type imageTexture struct {
 	img image.Image
 }
+
+var _ Texture = (*imageTexture)(nil)
 
 func MakeImageTexture(path string) (Texture, error) {
 	reader, err := os.Open(path)

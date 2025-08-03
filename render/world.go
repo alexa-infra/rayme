@@ -45,6 +45,8 @@ type sphereObject struct {
 	Material
 }
 
+var _ Hittable = (*sphereObject)(nil)
+
 func MakeSphere(center *Point3, radius float64, material Material) Hittable {
 	return &sphereObject{center, radius, material}
 }
@@ -123,6 +125,8 @@ type movingSphere struct {
 	Material
 }
 
+var _ Hittable = (*movingSphere)(nil)
+
 func MakeMovingSphere(center0, center1 *Point3, radius, t0, t1 float64, m Material) Hittable {
 	return &movingSphere{center0, center1, radius, t0, t1, m}
 }
@@ -161,6 +165,8 @@ func (this *movingSphere) random(origin *Point3, rng *RandExt) *Vec3 {
 type HittableList struct {
 	Objects []Hittable
 }
+
+var _ Hittable = (*HittableList)(nil)
 
 func (this *HittableList) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	var closest *HitRecord = nil
@@ -245,6 +251,8 @@ type rectXY struct {
 	Material
 }
 
+var _ Hittable = (*rectXY)(nil)
+
 func MakeRectXY(x0, y0, x1, y1, k float64, m Material) Hittable {
 	return &rectXY{x0, y0, x1, y1, k, m}
 }
@@ -294,6 +302,8 @@ type rectXZ struct {
 	k      float64
 	Material
 }
+
+var _ Hittable = (*rectXZ)(nil)
 
 func MakeRectXZ(x0, z0, x1, z1, k float64, m Material) Hittable {
 	return &rectXZ{x0, z0, x1, z1, k, m}
@@ -345,6 +355,8 @@ type rectYZ struct {
 	Material
 }
 
+var _ Hittable = (*rectYZ)(nil)
+
 func MakeRectYZ(y0, z0, y1, z1, k float64, m Material) Hittable {
 	return &rectYZ{y0, z0, y1, z1, k, m}
 }
@@ -394,6 +406,8 @@ type boxObject struct {
 	hittableNoPdf
 }
 
+var _ Hittable = (*boxObject)(nil)
+
 func (this *boxObject) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return this.sides.hit(r, tMin, tMax)
 }
@@ -420,6 +434,8 @@ type translate struct {
 	obj    Hittable
 	offset *Vec3
 }
+
+var _ Hittable = (*translate)(nil)
 
 func (this *translate) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
 	ray := MakeRayFromDirection(r.Origin.Move(this.offset.Mul(-1)), r.Direction, r.Time)
@@ -457,6 +473,8 @@ type rotateY struct {
 	bbox               *Aabb
 	hittableNoPdf
 }
+
+var _ Hittable = (*rotateY)(nil)
 
 func MakeRotateY(obj Hittable, angle float64) Hittable {
 	radians := DegreesToRadians(angle)
@@ -520,6 +538,8 @@ type flipFace struct {
 	obj Hittable
 	hittableNoPdf
 }
+
+var _ Hittable = (*flipFace)(nil)
 
 func (this *flipFace) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return this.obj.boundingBox(t0, t1)
