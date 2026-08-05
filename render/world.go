@@ -225,6 +225,9 @@ func GetRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, depth i
 
 		srec.specular = MakeRayFromDirection(rec.p, mixPdf.generate(rng), r.Time)
 		pdfVal := mixPdf.value(srec.specular.Direction)
+		if pdfVal <= 0 {
+			return emitted
+		}
 		srec.attenuation = srec.attenuation.Mul(rec.Material.ScatteringPDF(r, rec, srec.specular)).Mul(1 / pdfVal)
 	}
 	return GetRayColor(srec.specular, bgColor, world, lights, depth-1, rng).MulVec(srec.attenuation).Add(emitted)
@@ -342,7 +345,7 @@ func MakeRectYZ(y0, z0, y1, z1, k float64, m Material) *RectYZ {
 }
 
 func (this *RectYZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
-	a := MakePoint3(this.k-1.0001, this.y0, this.z0)
+	a := MakePoint3(this.k-0.0001, this.y0, this.z0)
 	b := MakePoint3(this.k+0.0001, this.y1, this.z1)
 	return true, &Aabb{a, b}
 }

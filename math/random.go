@@ -10,7 +10,7 @@ type RandExt struct {
 }
 
 func MakeRandExt(seed int) *RandExt {
-	randGen := rand.New(rand.NewSource(99))
+	randGen := rand.New(rand.NewSource(int64(seed)))
 	return &RandExt{randGen}
 }
 

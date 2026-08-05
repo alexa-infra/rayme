@@ -153,8 +153,16 @@ func main() {
 		fmt.Println("can't open file to write")
 		os.Exit(1)
 	}
-	png.Encode(outImage, myImg)
-	outImage.Close()
+	err = png.Encode(outImage, myImg)
+	if err != nil {
+		fmt.Println("can't encode image to png")
+		os.Exit(1)
+	}
+	err = outImage.Close()
+	if err != nil {
+		fmt.Println("can't close file")
+		os.Exit(1)
+	}
 }
 
 func randomScene() Hittable {
