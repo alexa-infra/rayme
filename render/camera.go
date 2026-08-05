@@ -6,16 +6,16 @@ import (
 )
 
 type Camera struct {
-	origin          *Point3
-	horizontal      *Vec3
-	vertical        *Vec3
-	lowerLeftCorner *Point3
+	origin          Point3
+	horizontal      Vec3
+	vertical        Vec3
+	lowerLeftCorner Point3
 	onb             *Onb
 	lensRadius      float64
 	t1, t2          float64
 }
 
-func MakeCamera(lookFrom, lookAt *Point3, vup *Vec3, vfov float64, aspectRatio float64, aperture float64, focusDist float64, t1, t2 float64) *Camera {
+func MakeCamera(lookFrom, lookAt Point3, vup Vec3, vfov float64, aspectRatio float64, aperture float64, focusDist float64, t1, t2 float64) *Camera {
 	theta := DegreesToRadians(vfov)
 	h := math.Tan(theta / 2.0)
 	viewportHeight := 2.0 * h
@@ -32,7 +32,7 @@ func MakeCamera(lookFrom, lookAt *Point3, vup *Vec3, vfov float64, aspectRatio f
 }
 
 func (c *Camera) CastRay(s, t float64, rng *RandExt) *Ray {
-	var origin *Point3 = c.origin
+	origin := c.origin
 	if c.lensRadius != 0.0 {
 		rd := rng.RandomInUnitDisk().Mul(c.lensRadius)
 		offset := c.onb.Local(rd)

@@ -9,31 +9,31 @@ import (
 )
 
 type Texture interface {
-	GetValue(u, v float64, p *Point3) *Vec3
+	GetValue(u, v float64, p Point3) Vec3
 }
 
 type SolidColor struct {
-	color *Vec3
+	color Vec3
 }
 
-func (this *SolidColor) GetValue(u, v float64, p *Point3) *Vec3 {
+func (this *SolidColor) GetValue(u, v float64, p Point3) Vec3 {
 	return this.color
 }
 
-func MakeSolidColor(color *Vec3) *SolidColor {
+func MakeSolidColor(color Vec3) *SolidColor {
 	return &SolidColor{color}
 }
 
 type CheckerTexture3d struct {
 	scale     float64
-	odd, even *Vec3
+	odd, even Vec3
 }
 
-func MakeCheckerTexture3d(scale float64, odd, even *Vec3) *CheckerTexture3d {
+func MakeCheckerTexture3d(scale float64, odd, even Vec3) *CheckerTexture3d {
 	return &CheckerTexture3d{scale, odd, even}
 }
 
-func (this *CheckerTexture3d) GetValue(u, v float64, p *Point3) *Vec3 {
+func (this *CheckerTexture3d) GetValue(u, v float64, p Point3) Vec3 {
 	a := math.Floor(p.X * this.scale)
 	b := math.Floor(p.Y * this.scale)
 	c := math.Floor(p.Z * this.scale)
@@ -45,14 +45,14 @@ func (this *CheckerTexture3d) GetValue(u, v float64, p *Point3) *Vec3 {
 
 type CheckerTexture2d struct {
 	scale     float64
-	odd, even *Vec3
+	odd, even Vec3
 }
 
-func MakeCheckerTexture2d(scale float64, odd, even *Vec3) *CheckerTexture2d {
+func MakeCheckerTexture2d(scale float64, odd, even Vec3) *CheckerTexture2d {
 	return &CheckerTexture2d{scale, odd, even}
 }
 
-func (this *CheckerTexture2d) GetValue(u, v float64, p *Point3) *Vec3 {
+func (this *CheckerTexture2d) GetValue(u, v float64, p Point3) Vec3 {
 	a := math.Floor(u * this.scale)
 	b := math.Floor(v * this.scale)
 	if math.Mod(math.Abs(a+b), 2.0) > 0.5 {
@@ -70,10 +70,10 @@ func MakeNoiseTexture(scale float64, r *RandExt) *NoiseTexture {
 	return &NoiseTexture{MakePerlin(r), scale}
 }
 
-func (this *NoiseTexture) GetValue(u, v float64, p *Point3) *Vec3 {
+func (this *NoiseTexture) GetValue(u, v float64, p Point3) Vec3 {
 	ps := p.Mul(this.scale).AsPoint3()
 	noise := this.perlin.Turb(ps, 7)
-	return &Vec3{noise, noise, noise}
+	return Vec3{noise, noise, noise}
 }
 
 type ImageTexture struct {
@@ -93,7 +93,7 @@ func MakeImageTexture(path string) (*ImageTexture, error) {
 	return &ImageTexture{img}, nil
 }
 
-func (this *ImageTexture) GetValue(u, v float64, p *Point3) *Vec3 {
+func (this *ImageTexture) GetValue(u, v float64, p Point3) Vec3 {
 	u = Clamp(u, 0.0, 1.0)
 	v = 1.0 - Clamp(v, 0.0, 1.0)
 	size := this.img.Bounds().Size()
@@ -101,5 +101,5 @@ func (this *ImageTexture) GetValue(u, v float64, p *Point3) *Vec3 {
 	y := int(v * float64(size.Y))
 	r, g, b, _ := this.img.At(x, y).RGBA()
 	scale := 1.0 / float64(0xffff)
-	return &Vec3{float64(r) * scale, float64(g) * scale, float64(b) * scale}
+	return Vec3{float64(r) * scale, float64(g) * scale, float64(b) * scale}
 }

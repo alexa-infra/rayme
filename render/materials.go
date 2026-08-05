@@ -5,18 +5,18 @@ import (
 	"math"
 )
 
-var noColor *Vec3 = &Vec3{0, 0, 0}
+var noColor = Vec3{0, 0, 0}
 
 type ScatterRecord struct {
 	specular    *Ray
 	isSpecular  bool
-	attenuation *Vec3
+	attenuation Vec3
 	pdf         float64
 }
 
 type Material interface {
 	Scatter(r *Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord)
-	Emitted(u, v float64, p *Point3) *Vec3
+	Emitted(u, v float64, p Point3) Vec3
 	ScatteringPDF(r *Ray, rec *HitRecord, scattered *Ray) float64
 }
 
@@ -30,7 +30,7 @@ type Lambertian struct {
 	albedo Texture
 }
 
-func MakeLambertianSolidColor(albedo *Vec3) *Lambertian {
+func MakeLambertianSolidColor(albedo Vec3) *Lambertian {
 	t := MakeSolidColor(albedo)
 	return &Lambertian{t}
 }
@@ -56,22 +56,22 @@ func (this *Lambertian) ScatteringPDF(r *Ray, rec *HitRecord, scattered *Ray) fl
 	return cosine / math.Pi
 }
 
-func (this *Lambertian) Emitted(u, v float64, p *Point3) *Vec3 {
+func (this *Lambertian) Emitted(u, v float64, p Point3) Vec3 {
 	return noColor
 }
 
-func reflect(v, n *Vec3) *Vec3 {
+func reflect(v, n Vec3) Vec3 {
 	dot := Dot(v, n)
 	return v.Add(n.Mul(-2.0 * dot))
 }
 
 type Metal struct {
-	albedo *Vec3
+	albedo Vec3
 	fuzz   float64
 	materialNoPdf
 }
 
-func MakeMetal(albedo *Vec3, fuzz float64) *Metal {
+func MakeMetal(albedo Vec3, fuzz float64) *Metal {
 	return &Metal{albedo, fuzz, materialNoPdf{}}
 }
 
@@ -82,11 +82,11 @@ func (this *Metal) Scatter(r *Ray, rec *HitRecord, rng *RandExt) (bool, *Scatter
 	return Dot(scattered.Direction, rec.n) > 0, &ScatterRecord{scattered, true, this.albedo, 0.0}
 }
 
-func (this *Metal) Emitted(u, v float64, p *Point3) *Vec3 {
+func (this *Metal) Emitted(u, v float64, p Point3) Vec3 {
 	return noColor
 }
 
-func refract(uv *Vec3, n *Vec3, angleFrac float64) *Vec3 {
+func refract(uv Vec3, n Vec3, angleFrac float64) Vec3 {
 	cosTheta := Min(Dot(uv.Mul(-1.0), n), 1.0)
 	perp := uv.Add(n.Mul(cosTheta)).Mul(angleFrac)
 	parallel := n.Mul(-math.Sqrt(1.0 - perp.Length2()))
@@ -109,7 +109,7 @@ func MakeDielectric(ri float64) *Dielectric {
 }
 
 func (this *Dielectric) Scatter(r *Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
-	attenuation := &Vec3{1.0, 1.0, 1.0}
+	attenuation := Vec3{1.0, 1.0, 1.0}
 	ratio := this.ri
 	if rec.frontFace {
 		ratio = 1.0 / this.ri
@@ -118,7 +118,7 @@ func (this *Dielectric) Scatter(r *Ray, rec *HitRecord, rng *RandExt) (bool, *Sc
 	cosTheta := Min(Dot(unitDirection.Mul(-1.0), rec.n), 1.0)
 	sinTheta := math.Sqrt(1.0 - cosTheta*cosTheta)
 	cannotRefract := ratio*sinTheta > 1.0
-	var dir *Vec3 = nil
+	var dir Vec3
 	if cannotRefract || reflectance(cosTheta, ratio) > rng.Between(0.0, 1.0) {
 		dir = reflect(unitDirection, rec.n)
 	} else {
@@ -128,7 +128,7 @@ func (this *Dielectric) Scatter(r *Ray, rec *HitRecord, rng *RandExt) (bool, *Sc
 	return true, &ScatterRecord{scattered, true, attenuation, 0.0}
 }
 
-func (this *Dielectric) Emitted(u, v float64, p *Point3) *Vec3 {
+func (this *Dielectric) Emitted(u, v float64, p Point3) Vec3 {
 	return noColor
 }
 
@@ -141,15 +141,15 @@ func MakeDiffuseLightFromTexture(emit Texture) *DiffuseLight {
 	return &DiffuseLight{emit, materialNoPdf{}}
 }
 
-func MakeDiffuseLightFromColor(c *Vec3) *DiffuseLight {
+func MakeDiffuseLightFromColor(c Vec3) *DiffuseLight {
 	tex := MakeSolidColor(c)
 	return &DiffuseLight{tex, materialNoPdf{}}
 }
 
 func (this *DiffuseLight) Scatter(r *Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
-	return false, &ScatterRecord{nil, false, nil, 0.0}
+	return false, &ScatterRecord{nil, false, Vec3{}, 0.0}
 }
 
-func (this *DiffuseLight) Emitted(u, v float64, p *Point3) *Vec3 {
+func (this *DiffuseLight) Emitted(u, v float64, p Point3) Vec3 {
 	return this.emit.GetValue(u, v, p)
 }

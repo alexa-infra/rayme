@@ -22,14 +22,14 @@ const (
 )
 
 var (
-	sceneID                  = flag.Int("scene", 0, "Scene ID")
-	lookFrom        *Point3  = nil
-	lookAt          *Point3  = nil
+	sceneID         = flag.Int("scene", 0, "Scene ID")
+	lookFrom        Point3
+	lookAt          Point3
 	vfov                     = 20.0
 	aperture                 = 0.0
 	world           Hittable = nil
 	lights          Hittable = nil
-	bgColor         *Vec3    = nil
+	bgColor         Vec3
 	aspectRatio              = 16.0 / 9.0
 	imageWidth               = 400
 	samplesPerPixel          = 12
@@ -46,7 +46,7 @@ func main() {
 		lookAt = MakePoint3(0, 0, 0)
 		vfov = 20.0
 		aperture = 0.1
-		bgColor = &Vec3{0.7, 0.8, 1.0}
+		bgColor = Vec3{0.7, 0.8, 1.0}
 		imageWidth = 1200
 		samplesPerPixel = 32
 	} else if *sceneID == 1 {
@@ -57,28 +57,28 @@ func main() {
 		aperture = 0.0
 		samplesPerPixel = 128
 		imageWidth = 640
-		bgColor = &Vec3{0.3, 0.3, 0.3}
+		bgColor = Vec3{0.3, 0.3, 0.3}
 	} else if *sceneID == 2 {
 		world = earthSphereScene()
 		lookFrom = MakePoint3(13, 2, 3)
 		lookAt = MakePoint3(0, 0, 0)
 		vfov = 20.0
-		bgColor = &Vec3{0.7, 0.8, 1.0}
+		bgColor = Vec3{0.7, 0.8, 1.0}
 	} else if *sceneID == 3 {
 		world, lights = simpleLight()
 		lookFrom = MakePoint3(26, 3, 6)
 		lookAt = MakePoint3(0, 0, 0)
 		vfov = 20.0
 		aperture = 0.0
-		bgColor = &Vec3{0.0, 0.0, 0.0}
-		//bgColor = &Vec3{0.7, 0.8, 1.0}
+		bgColor = Vec3{0.0, 0.0, 0.0}
+		//bgColor = Vec3{0.7, 0.8, 1.0}
 	} else if *sceneID == 4 {
 		world, lights = cornellBox()
 		lookFrom = MakePoint3(278, 278, -800)
 		lookAt = MakePoint3(278, 278, 0)
 		vfov = 40.0
 		aperture = 0.0
-		bgColor = &Vec3{0.0, 0.0, 0.0}
+		bgColor = Vec3{0.0, 0.0, 0.0}
 		aspectRatio = 1.0
 		imageWidth = 500
 		samplesPerPixel = 10
@@ -90,16 +90,16 @@ func main() {
 		aperture = 0.0
 		aspectRatio = 1.0
 		imageWidth = 500
-		bgColor = &Vec3{0.0, 0.0, 0.0}
+		bgColor = Vec3{0.0, 0.0, 0.0}
 	} else {
 		fmt.Println("unknown sceneID")
 		os.Exit(1)
 	}
-	samples := []*Vec3{&Vec3{0.0, 0.0, 0.0}}
+	samples := []Vec3{{0.0, 0.0, 0.0}}
 	for i := 0; i < samplesPerPixel; i++ {
 		samples = append(samples, rng.RandomInUnitDisk())
 	}
-	camera := MakeCamera(lookFrom, lookAt, &Vec3{0, 1, 0}, vfov, aspectRatio, aperture, distToFocus, 0.0, 1.0)
+	camera := MakeCamera(lookFrom, lookAt, Vec3{0, 1, 0}, vfov, aspectRatio, aperture, distToFocus, 0.0, 1.0)
 
 	startFull := time.Now()
 
@@ -119,7 +119,7 @@ func main() {
 			if !ok {
 				break
 			}
-			sumColor := &zero
+			sumColor := zero
 			for _, s := range samples {
 				u := (float64(p.x) + s.X) / float64(imageWidth-1)
 				v := (float64(p.y) + s.Y) / float64(imageHeight-1)
@@ -127,7 +127,7 @@ func main() {
 				rayColor := GetRayColor(ray, bgColor, world, lights, maxDepth, rng1)
 				sumColor = sumColor.Add(rayColor)
 			}
-			sumColor = &Vec3{
+			sumColor = Vec3{
 				math.Sqrt(sumColor.X * scale),
 				math.Sqrt(sumColor.Y * scale),
 				math.Sqrt(sumColor.Z * scale),
@@ -166,7 +166,7 @@ func main() {
 }
 
 func randomScene() Hittable {
-	ground := MakeLambertianTexture(MakeCheckerTexture3d(1.0, &Vec3{0.2, 0.3, 0.1}, &Vec3{0.9, 0.9, 0.9}))
+	ground := MakeLambertianTexture(MakeCheckerTexture3d(1.0, Vec3{0.2, 0.3, 0.1}, Vec3{0.9, 0.9, 0.9}))
 	glass := MakeDielectric(1.5)
 
 	world := &HittableList{
@@ -184,7 +184,7 @@ func randomScene() Hittable {
 					albedo := rng.RandomInUnitSphere()
 					mat := MakeLambertianSolidColor(albedo)
 					if chooseMat > 0.7 {
-						center2 := center.Move(&Vec3{0, rng.Between(0.0, 0.5), 0.0})
+						center2 := center.Move(Vec3{0, rng.Between(0.0, 0.5), 0.0})
 						sphere := &MovingSphere{center, center2, 0.2, 0.0, 1.0, mat}
 						world.Objects = append(world.Objects, sphere)
 					} else {
@@ -192,7 +192,7 @@ func randomScene() Hittable {
 						world.Objects = append(world.Objects, sphere)
 					}
 				} else if chooseMat > 0.95 {
-					albedo := &Vec3{rng.Between(0.5, 1.0), rng.Between(0.5, 1.0), rng.Between(0.5, 1.0)}
+					albedo := Vec3{rng.Between(0.5, 1.0), rng.Between(0.5, 1.0), rng.Between(0.5, 1.0)}
 					fuzz := rng.Between(0.0, 0.5)
 					mat := MakeMetal(albedo, fuzz)
 					sphere := &Sphere{center, 0.2, mat}
@@ -206,8 +206,8 @@ func randomScene() Hittable {
 		}
 	}
 
-	material2 := MakeLambertianSolidColor(&Vec3{0.4, 0.2, 0.1})
-	material3 := MakeMetal(&Vec3{0.7, 0.6, 0.5}, 0.0)
+	material2 := MakeLambertianSolidColor(Vec3{0.4, 0.2, 0.1})
+	material3 := MakeMetal(Vec3{0.7, 0.6, 0.5}, 0.0)
 	sphere1 := &Sphere{MakePoint3(0, 1, 0), 1.0, glass}
 	sphere2 := &Sphere{MakePoint3(-4, 1, 0), 1.0, material2}
 	sphere3 := &Sphere{MakePoint3(4, 1, 0), 1.0, material3}
@@ -220,11 +220,11 @@ func randomScene() Hittable {
 }
 
 func twoSpheresScene() (world, light Hittable) {
-	red := MakeMetal(&Vec3{0.9, 0.1, 0.1}, 0.1)
-	blue := MakeMetal(&Vec3{0.1, 0.1, 0.9}, 0.1)
-	checker := MakeCheckerTexture3d(1.0, &Vec3{0.2, 0.3, 0.1}, &Vec3{0.9, 0.9, 0.9})
+	red := MakeMetal(Vec3{0.9, 0.1, 0.1}, 0.1)
+	blue := MakeMetal(Vec3{0.1, 0.1, 0.9}, 0.1)
+	checker := MakeCheckerTexture3d(1.0, Vec3{0.2, 0.3, 0.1}, Vec3{0.9, 0.9, 0.9})
 	material2 := MakeLambertianTexture(checker)
-	lightMat := MakeDiffuseLightFromColor(&Vec3{15, 15, 15})
+	lightMat := MakeDiffuseLightFromColor(Vec3{15, 15, 15})
 	light = &Sphere{MakePoint3(3.0, 25, 1.0), 3.0, lightMat}
 	world = &HittableList{
 		[]Hittable{
@@ -254,7 +254,7 @@ func earthSphereScene() Hittable {
 func simpleLight() (world, lights Hittable) {
 	noise := MakeNoiseTexture(4.0, rng)
 	material1 := MakeLambertianTexture(noise)
-	difflight := MakeDiffuseLightFromColor(&Vec3{4, 4, 4})
+	difflight := MakeDiffuseLightFromColor(Vec3{4, 4, 4})
 	lights = MakeRectXZ(-10, -10, 10, 10, 15, nil)
 	world = &HittableList{
 		[]Hittable{
@@ -267,10 +267,10 @@ func simpleLight() (world, lights Hittable) {
 }
 
 func cornellBox() (world, lights Hittable) {
-	red := MakeLambertianSolidColor(&Vec3{0.65, 0.05, 0.05})
-	white := MakeLambertianSolidColor(&Vec3{0.73, 0.73, 0.73})
-	green := MakeLambertianSolidColor(&Vec3{0.12, 0.45, 0.15})
-	light := MakeDiffuseLightFromColor(&Vec3{15, 15, 15})
+	red := MakeLambertianSolidColor(Vec3{0.65, 0.05, 0.05})
+	white := MakeLambertianSolidColor(Vec3{0.73, 0.73, 0.73})
+	green := MakeLambertianSolidColor(Vec3{0.12, 0.45, 0.15})
+	light := MakeDiffuseLightFromColor(Vec3{15, 15, 15})
 
 	world = &HittableList{
 		[]Hittable{
@@ -285,14 +285,14 @@ func cornellBox() (world, lights Hittable) {
 					MakeBox(MakePoint3(0, 0, 0), MakePoint3(165, 330, 165), white),
 					15,
 				),
-				&Vec3{265, 0, 295},
+				Vec3{265, 0, 295},
 			),
 			MakeTranslate(
 				MakeRotateY(
 					MakeBox(MakePoint3(0, 0, 0), MakePoint3(165, 165, 165), white),
 					-18,
 				),
-				&Vec3{130, 0, 65},
+				Vec3{130, 0, 65},
 			),
 		},
 	}
@@ -305,10 +305,10 @@ func cornellBox() (world, lights Hittable) {
 }
 
 func meshDemo() (world, lights Hittable) {
-	checker := MakeCheckerTexture3d(1.0, &Vec3{0.2, 0.3, 0.1}, &Vec3{0.9, 0.9, 0.9})
+	checker := MakeCheckerTexture3d(1.0, Vec3{0.2, 0.3, 0.1}, Vec3{0.9, 0.9, 0.9})
 	material1 := MakeLambertianTexture(checker)
-	red := MakeMetal(&Vec3{0.9, 0.1, 0.1}, 0.0)
-	difflight := MakeDiffuseLightFromColor(&Vec3{4, 4, 4})
+	red := MakeMetal(Vec3{0.9, 0.1, 0.1}, 0.0)
+	difflight := MakeDiffuseLightFromColor(Vec3{4, 4, 4})
 	mesh := MakeSphereMesh(red, 1, 90, rng)
 	lights = &HittableList{
 		[]Hittable{
@@ -319,7 +319,7 @@ func meshDemo() (world, lights Hittable) {
 		[]Hittable{
 			&Sphere{MakePoint3(0.0, -1000, 0.0), 1000.0, material1},
 			&Sphere{MakePoint3(2.0, 0.5, 1.0), 0.5, red},
-			MakeTranslate(mesh, &Vec3{0.5, 1, 1}),
+			MakeTranslate(mesh, Vec3{0.5, 1, 1}),
 			MakeFlipFace(MakeRectXZ(-10, -10, 10, 10, 25, difflight)),
 		},
 	}

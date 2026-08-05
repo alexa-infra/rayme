@@ -7,7 +7,7 @@ import (
 
 type MeshBuilder struct {
 	indexArr    []int
-	posArr      []*Point3
+	posArr      []Point3
 	vertexArr   []int
 	lastIndex   int
 	faceCount   int
@@ -15,20 +15,20 @@ type MeshBuilder struct {
 }
 
 type Triangle struct {
-	v0, v1, v2 *Point3
-	normal     *Vec3
+	v0, v1, v2 Point3
+	normal     Vec3
 	material   Material
 }
 
 func MakeMeshBuilder() *MeshBuilder {
 	indexArr := []int{}
-	posArr := []*Point3{}
+	posArr := []Point3{}
 	vertexArr := []int{}
 	vertexCache := map[int]int{}
 	return &MeshBuilder{indexArr, posArr, vertexArr, 0, 0, vertexCache}
 }
 
-func (this *MeshBuilder) AddPosition(p *Point3) int {
+func (this *MeshBuilder) AddPosition(p Point3) int {
 	idx := len(this.posArr)
 	this.posArr = append(this.posArr, p)
 	return idx
@@ -73,7 +73,7 @@ func (this *MeshBuilder) GetTriMesh(material Material, rng *RandExt) Hittable {
 			a := GetDirection(p0, p1)
 			b := GetDirection(p0, p2)
 			n := Cross(b, a).Normalize()
-			//n = &Vec3{1, 0, 0}
+			//n = Vec3{1, 0, 0}
 			faces = append(faces, &Triangle{p0, p1, p2, n, material})
 			v1 = v2
 		}
@@ -117,18 +117,18 @@ func (this *Triangle) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, builder.GetBox()
 }
 
-func (this *Triangle) pdfValue(origin *Point3, v *Vec3) float64 {
+func (this *Triangle) pdfValue(origin Point3, v Vec3) float64 {
 	return 0.0
 }
 
-func (this *Triangle) random(origin *Point3, rng *RandExt) *Vec3 {
-	return &Vec3{1, 0, 0}
+func (this *Triangle) random(origin Point3, rng *RandExt) Vec3 {
+	return Vec3{1, 0, 0}
 }
 
 func MakeCubeMesh(material Material, rng *RandExt) Hittable {
-	x := &Vec3{1, 0, 0}
-	y := &Vec3{0, 1, 0}
-	z := &Vec3{0, 0, 1}
+	x := Vec3{1, 0, 0}
+	y := Vec3{0, 1, 0}
+	z := Vec3{0, 0, 1}
 	origin := MakePoint3(-0.5, -0.5, -0.5)
 	meshBuilder := MakeMeshBuilder()
 	meshBuilder.AddPosition(origin)

@@ -3,7 +3,7 @@ package math
 import "math"
 
 type Aabb struct {
-	Min, Max *Point3
+	Min, Max Point3
 }
 
 func (self *Aabb) Hit(ray *Ray, tMin, tMax float64) bool {
@@ -44,7 +44,7 @@ func SurroundingBox(box0, box1 *Aabb) *Aabb {
 }
 
 type AabbBuilder struct {
-	min, max *Point3
+	min, max Point3
 	n        int
 }
 
@@ -56,7 +56,7 @@ func MakeAabbBuilder() *AabbBuilder {
 	return &AabbBuilder{min, max, 0}
 }
 
-func (this *AabbBuilder) AddPoint(p *Point3) {
+func (this *AabbBuilder) AddPoint(p Point3) {
 	this.min.X = Min(this.min.X, p.X)
 	this.max.X = Max(this.max.X, p.X)
 	this.min.Y = Min(this.min.Y, p.Y)
