@@ -22,7 +22,9 @@ const (
 )
 
 var (
-	sceneID         = flag.Int("scene", 0, "Scene ID")
+	sceneID            = flag.Int("scene", 0, "Scene ID")
+	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel")
+	numWorkers         = flag.Int("workers", 4, "Number of workers")
 	lookFrom        Point3
 	lookAt          Point3
 	vfov                     = 20.0
@@ -95,6 +97,9 @@ func main() {
 		fmt.Println("unknown sceneID")
 		os.Exit(1)
 	}
+	if *samplesPerPixelVar > 0 {
+		samplesPerPixel = *samplesPerPixelVar
+	}
 	samples := []Vec3{{0.0, 0.0, 0.0}}
 	for i := 0; i < samplesPerPixel; i++ {
 		samples = append(samples, rng.RandomInUnitDisk())
@@ -136,7 +141,7 @@ func main() {
 		}
 		wg.Done()
 	}
-	for i := 0; i < 4; i++ {
+	for i := 0; i < *numWorkers; i++ {
 		wg.Add(1)
 		go renderPixel(i)
 	}
