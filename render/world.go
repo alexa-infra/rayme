@@ -5,6 +5,13 @@ import (
 	"math"
 )
 
+const minPdfVal = 1e-3
+
+const (
+	rrStartBounce = 16
+	rrMinProb     = 0.3
+)
+
 type HitRecord struct {
 	t         float64
 	p         *Point3
@@ -199,8 +206,12 @@ func (this *HittableList) random(origin *Point3, rng *RandExt) *Vec3 {
 	return this.Objects[idx].random(origin, rng)
 }
 
-func GetRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, depth int, rng *RandExt) *Vec3 {
-	if depth <= 0 {
+func GetRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) *Vec3 {
+	return getRayColor(r, bgColor, world, lights, 0, maxDepth, rng)
+}
+
+func getRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, depth int, maxDepth int, rng *RandExt) *Vec3 {
+	if depth >= maxDepth {
 		return noColor
 	}
 	hit, rec := world.hit(r, 0.001, 10000)
@@ -218,6 +229,7 @@ func GetRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, depth i
 	if !scattered {
 		return emitted
 	}
+	albedo := srec.attenuation
 	if !srec.isSpecular && lights != nil {
 		lightPdf := MakeHittablePdf(lights, rec.p)
 		cosinePdf := MakeCosinePdf(rec.n)
@@ -228,9 +240,22 @@ func GetRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, depth i
 		if pdfVal <= 0 {
 			return emitted
 		}
+		pdfVal = Max(pdfVal, minPdfVal)
 		srec.attenuation = srec.attenuation.Mul(rec.Material.ScatteringPDF(r, rec, srec.specular)).Mul(1 / pdfVal)
 	}
-	return GetRayColor(srec.specular, bgColor, world, lights, depth-1, rng).MulVec(srec.attenuation).Add(emitted)
+
+	if depth >= rrStartBounce {
+		// survival probability is based on the raw material albedo (stable,
+		// bounded [0,1]), not the post-MIS attenuation, which can itself
+		// spike from the 1/pdfVal term and would otherwise compound noise.
+		p := Clamp(albedo.MaxComponent(), rrMinProb, 1.0)
+		if rng.Float64() > p {
+			return emitted
+		}
+		srec.attenuation = srec.attenuation.Mul(1 / p)
+	}
+
+	return getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, rng).MulVec(srec.attenuation).Add(emitted)
 }
 
 type RectXY struct {

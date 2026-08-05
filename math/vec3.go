@@ -50,6 +50,10 @@ func (v *Vec3) Length2() float64 {
 	return Dot(v, v)
 }
 
+func (v *Vec3) MaxComponent() float64 {
+	return Max(Max(v.X, v.Y), v.Z)
+}
+
 func (v *Vec3) Length() float64 {
 	return math.Sqrt(v.Length2())
 }
