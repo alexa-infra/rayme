@@ -5,12 +5,21 @@ import (
 	"math"
 )
 
-const minPdfVal = 1e-3
 
 const (
-	rrStartBounce = 16
-	rrMinProb     = 0.3
+	rrStartBounce     = 16
+	rrMinProb         = 0.3
+	maxSampleRadiance = 3.0
+	minPdfVal         = 1e-3
 )
+
+func clampRadiance(c *Vec3) *Vec3 {
+	m := c.MaxComponent()
+	if m <= maxSampleRadiance {
+		return c
+	}
+	return c.Mul(maxSampleRadiance / m)
+}
 
 type HitRecord struct {
 	t         float64
@@ -207,7 +216,7 @@ func (this *HittableList) random(origin *Point3, rng *RandExt) *Vec3 {
 }
 
 func GetRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) *Vec3 {
-	return getRayColor(r, bgColor, world, lights, 0, maxDepth, rng)
+	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, rng))
 }
 
 func getRayColor(r *Ray, bgColor *Vec3, world Hittable, lights Hittable, depth int, maxDepth int, rng *RandExt) *Vec3 {
