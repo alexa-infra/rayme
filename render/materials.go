@@ -5,7 +5,7 @@ import (
 	"math"
 )
 
-var noColor = Vec3{0, 0, 0}
+var noColor = Vec3{X: 0, Y: 0, Z: 0}
 
 type ScatterRecord struct {
 	specular    Ray
@@ -109,7 +109,7 @@ func MakeDielectric(ri float64) *Dielectric {
 }
 
 func (this *Dielectric) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
-	attenuation := Vec3{1.0, 1.0, 1.0}
+	attenuation := Vec3{X: 1.0, Y: 1.0, Z: 1.0}
 	ratio := this.ri
 	if rec.frontFace {
 		ratio = 1.0 / this.ri

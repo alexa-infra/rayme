@@ -13,6 +13,10 @@ type Vec3 struct {
 	X, Y, Z float64
 }
 
+func MakeVec3(x, y, z float64) Vec3 {
+	return Vec3{x, y, z}
+}
+
 func (v Vec3) AsColor() color.Color {
 	return color.RGBA64{
 		uint16(0xffff * Clamp(v.X, 0.0, 1.0)),
@@ -27,19 +31,19 @@ func (v Vec3) AsPoint3() Point3 {
 }
 
 func (v Vec3) Mul(t float64) Vec3 {
-	return Vec3{v.X * t, v.Y * t, v.Z * t}
+	return Vec3{X: v.X * t, Y: v.Y * t, Z: v.Z * t}
 }
 
 func (v Vec3) MulVec(a Vec3) Vec3 {
-	return Vec3{v.X * a.X, v.Y * a.Y, v.Z * a.Z}
+	return Vec3{X: v.X * a.X, Y: v.Y * a.Y, Z: v.Z * a.Z}
 }
 
 func (v Vec3) Add(a Vec3) Vec3 {
-	return Vec3{v.X + a.X, v.Y + a.Y, v.Z + a.Z}
+	return Vec3{X: v.X + a.X, Y: v.Y + a.Y, Z: v.Z + a.Z}
 }
 
 func (v Vec3) Sub(a Vec3) Vec3 {
-	return Vec3{v.X - a.X, v.Y - a.Y, v.Z - a.Z}
+	return Vec3{X: v.X - a.X, Y: v.Y - a.Y, Z: v.Z - a.Z}
 }
 
 func Dot(a, b Vec3) float64 {
@@ -71,7 +75,9 @@ func (v Vec3) NearZero() bool {
 }
 
 func Cross(u, v Vec3) Vec3 {
-	return Vec3{u.Y*v.Z - u.Z*v.Y,
-		u.Z*v.X - u.X*v.Z,
-		u.X*v.Y - u.Y*v.X}
+	return Vec3{
+		X: u.Y*v.Z - u.Z*v.Y,
+		Y: u.Z*v.X - u.X*v.Z,
+		Z: u.X*v.Y - u.Y*v.X,
+	}
 }

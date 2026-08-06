@@ -73,7 +73,7 @@ func MakeNoiseTexture(scale float64, r *RandExt) *NoiseTexture {
 func (this *NoiseTexture) GetValue(u, v float64, p Point3) Vec3 {
 	ps := p.Mul(this.scale).AsPoint3()
 	noise := this.perlin.Turb(ps, 7)
-	return Vec3{noise, noise, noise}
+	return Vec3{X: noise, Y: noise, Z: noise}
 }
 
 type ImageTexture struct {
@@ -101,5 +101,9 @@ func (this *ImageTexture) GetValue(u, v float64, p Point3) Vec3 {
 	y := int(v * float64(size.Y))
 	r, g, b, _ := this.img.At(x, y).RGBA()
 	scale := 1.0 / float64(0xffff)
-	return Vec3{float64(r) * scale, float64(g) * scale, float64(b) * scale}
+	return Vec3{
+		X: float64(r) * scale,
+		Y: float64(g) * scale,
+		Z: float64(b) * scale,
+	}
 }

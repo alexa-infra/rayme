@@ -51,7 +51,7 @@ func (this *hittableNoPdf) pdfValue(origin Point3, v Vec3) float64 {
 }
 
 func (this *hittableNoPdf) random(origin Point3, rng *RandExt) Vec3 {
-	return Vec3{1, 0, 0}
+	return Vec3{X: 1, Y: 0, Z: 0}
 }
 
 type Sphere struct {
@@ -101,10 +101,10 @@ func (this *Sphere) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 
 func (this *Sphere) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	r := this.Radius * math.Sqrt2
-	radius := Vec3{r, r, r}
+	radius := Vec3{X: r, Y: r, Z: r}
 	aabb := &Aabb{
-		this.Center.Move(radius.Mul(-1)),
-		this.Center.Move(radius),
+		Min: this.Center.Move(radius.Mul(-1)),
+		Max: this.Center.Move(radius),
 	}
 	return true, aabb
 }
@@ -162,11 +162,15 @@ func (this *MovingSphere) pdfValue(origin Point3, v Vec3) float64 {
 }
 
 func (this *MovingSphere) random(origin Point3, rng *RandExt) Vec3 {
-	return Vec3{1, 0, 0}
+	return Vec3{X: 1, Y: 0, Z: 0}
 }
 
 type HittableList struct {
 	Objects []Hittable
+}
+
+func MakeHittableList(objects ...Hittable) *HittableList {
+	return &HittableList{ objects }
 }
 
 func (this *HittableList) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
@@ -280,7 +284,7 @@ func MakeRectXY(x0, y0, x1, y1, k float64, m Material) *RectXY {
 func (this *RectXY) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	a := MakePoint3(this.x0, this.y0, this.k-0.0001)
 	b := MakePoint3(this.x1, this.y1, this.k+0.0001)
-	return true, &Aabb{a, b}
+	return true, &Aabb{Min: a, Max: b}
 }
 
 func (this *RectXY) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
@@ -296,7 +300,7 @@ func (this *RectXY) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	hitPoint := ray.At(t)
 	u := (x - this.x0) / (this.x1 - this.x0)
 	v := (y - this.y0) / (this.y1 - this.y0)
-	normal := Vec3{0, 0, 1}
+	normal := Vec3{X: 0, Y: 0, Z: 1}
 	return true, MakeHitRecord(ray, t, hitPoint, normal, this.Material, u, v)
 }
 
@@ -330,7 +334,7 @@ func MakeRectXZ(x0, z0, x1, z1, k float64, m Material) *RectXZ {
 func (this *RectXZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	a := MakePoint3(this.x0, this.k-0.0001, this.z0)
 	b := MakePoint3(this.x1, this.k+0.0001, this.z1)
-	return true, &Aabb{a, b}
+	return true, &Aabb{Min: a, Max: b}
 }
 
 func (this *RectXZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
@@ -346,7 +350,7 @@ func (this *RectXZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	hitPoint := ray.At(t)
 	u := (x - this.x0) / (this.x1 - this.x0)
 	v := (z - this.z0) / (this.z1 - this.z0)
-	normal := Vec3{0, 1, 0}
+	normal := Vec3{X: 0, Y: 1, Z: 0}
 	return true, MakeHitRecord(ray, t, hitPoint, normal, this.Material, u, v)
 }
 
@@ -380,7 +384,7 @@ func MakeRectYZ(y0, z0, y1, z1, k float64, m Material) *RectYZ {
 func (this *RectYZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	a := MakePoint3(this.k-0.0001, this.y0, this.z0)
 	b := MakePoint3(this.k+0.0001, this.y1, this.z1)
-	return true, &Aabb{a, b}
+	return true, &Aabb{Min: a, Max: b}
 }
 
 func (this *RectYZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
@@ -396,7 +400,7 @@ func (this *RectYZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	hitPoint := ray.At(t)
 	u := (y - this.y0) / (this.y1 - this.y0)
 	v := (z - this.z0) / (this.z1 - this.z0)
-	normal := Vec3{1, 0, 0}
+	normal := Vec3{X: 1, Y: 0, Z: 0}
 	return true, MakeHitRecord(ray, t, hitPoint, normal, this.Material, u, v)
 }
 
@@ -427,7 +431,7 @@ func (this *Box) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 }
 
 func (this *Box) boundingBox(t0, t1 float64) (bool, *Aabb) {
-	return true, &Aabb{this.min, this.max}
+	return true, &Aabb{Min: this.min, Max: this.max}
 }
 
 func MakeBox(p0, p1 Point3, m Material) *Box {
@@ -463,7 +467,10 @@ func (this *Translate) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	if !ok {
 		return false, nil
 	}
-	return true, &Aabb{box.Min.Move(this.offset), box.Max.Move(this.offset)}
+	return true, &Aabb{
+		Min: box.Min.Move(this.offset),
+		Max: box.Max.Move(this.offset),
+	}
 }
 
 func MakeTranslate(obj Hittable, displacement Vec3) *Translate {
@@ -520,9 +527,9 @@ func (this *RotateY) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 		this.sinTheta*r.Origin.X+this.cosTheta*r.Origin.Z,
 	)
 	direction := Vec3{
-		this.cosTheta*r.Direction.X - this.sinTheta*r.Direction.Z,
-		r.Direction.Y,
-		this.sinTheta*r.Direction.X + this.cosTheta*r.Direction.Z,
+		X: this.cosTheta*r.Direction.X - this.sinTheta*r.Direction.Z,
+		Y: r.Direction.Y,
+		Z: this.sinTheta*r.Direction.X + this.cosTheta*r.Direction.Z,
 	}
 
 	rotated := MakeRayFromDirection(origin, direction, r.Time)
@@ -537,9 +544,9 @@ func (this *RotateY) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 		-this.sinTheta*rec.p.X+this.cosTheta*rec.p.Z,
 	)
 	normal := Vec3{
-		this.cosTheta*rec.n.X + this.sinTheta*rec.n.Z,
-		rec.n.Y,
-		-this.sinTheta*rec.n.X + this.cosTheta*rec.n.Z,
+		X: this.cosTheta*rec.n.X + this.sinTheta*rec.n.Z,
+		Y: rec.n.Y,
+		Z: -this.sinTheta*rec.n.X + this.cosTheta*rec.n.Z,
 	}
 	return true, MakeHitRecord(rotated, rec.t, p, normal, rec.Material, rec.u, rec.v)
 }
