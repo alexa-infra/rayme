@@ -31,7 +31,7 @@ func MakeCamera(lookFrom, lookAt Point3, vup Vec3, vfov float64, aspectRatio flo
 	return &Camera{origin, horizontal, vertical, lowerLeftCorner, onb, lensRadius, t1, t2}
 }
 
-func (c *Camera) CastRay(s, t float64, rng *RandExt) *Ray {
+func (c *Camera) CastRay(s, t float64, rng *RandExt) Ray {
 	origin := c.origin
 	if c.lensRadius != 0.0 {
 		rd := rng.RandomInUnitDisk().Mul(c.lensRadius)

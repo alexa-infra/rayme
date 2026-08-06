@@ -82,7 +82,7 @@ func (this *MeshBuilder) GetTriMesh(material Material, rng *RandExt) Hittable {
 	return MakeBvh(faces, 0, 1, rng)
 }
 
-func (this *Triangle) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 	edge1 := GetDirection(this.v0, this.v1)
 	edge2 := GetDirection(this.v0, this.v2)
 	h := Cross(r.Direction, edge2)

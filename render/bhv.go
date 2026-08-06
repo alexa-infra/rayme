@@ -11,7 +11,7 @@ type Bvh struct {
 	hittableNoPdf
 }
 
-func (this *Bvh) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *Bvh) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	if !this.box.Hit(ray, tMin, tMax) {
 		return false, nil
 	}

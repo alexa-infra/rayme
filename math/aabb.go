@@ -6,7 +6,7 @@ type Aabb struct {
 	Min, Max Point3
 }
 
-func (self *Aabb) Hit(ray *Ray, tMin, tMax float64) bool {
+func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	x1 := (self.Min.X - ray.Origin.X) / ray.Direction.X
 	x2 := (self.Max.X - ray.Origin.X) / ray.Direction.X
 	xMin := Min(x1, x2)

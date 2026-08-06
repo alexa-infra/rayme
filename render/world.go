@@ -29,7 +29,7 @@ type HitRecord struct {
 	u, v float64
 }
 
-func MakeHitRecord(ray *Ray, root float64, point Point3, normal Vec3, material Material, u, v float64) *HitRecord {
+func MakeHitRecord(ray Ray, root float64, point Point3, normal Vec3, material Material, u, v float64) *HitRecord {
 	frontFace := Dot(ray.Direction, normal) < 0
 	if !frontFace {
 		normal = normal.Mul(-1.0)
@@ -38,7 +38,7 @@ func MakeHitRecord(ray *Ray, root float64, point Point3, normal Vec3, material M
 }
 
 type Hittable interface {
-	hit(r *Ray, tMin, tMax float64) (bool, *HitRecord)
+	hit(r Ray, tMin, tMax float64) (bool, *HitRecord)
 	boundingBox(t0, t1 float64) (bool, *Aabb)
 	pdfValue(origin Point3, v Vec3) float64
 	random(origin Point3, rng *RandExt) Vec3
@@ -68,7 +68,7 @@ func getSphereUv(p Vec3) (u, v float64) {
 	return
 }
 
-func (this *Sphere) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *Sphere) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	oc := GetDirection(this.Center, ray.Origin)
 	a := Dot(ray.Direction, ray.Direction)
 	h := Dot(oc, ray.Direction)
@@ -140,7 +140,7 @@ func (this *MovingSphere) center(time float64) Point3 {
 	return this.Center0.Move(dir.Mul(scale))
 }
 
-func (this *MovingSphere) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *MovingSphere) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	c := this.center(ray.Time)
 	sphere := Sphere{c, this.Radius, this.Material}
 	return sphere.hit(ray, tMin, tMax)
@@ -169,7 +169,7 @@ type HittableList struct {
 	Objects []Hittable
 }
 
-func (this *HittableList) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *HittableList) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	var closest *HitRecord = nil
 	for _, object := range this.Objects {
 		hit, rec := object.hit(ray, tMin, tMax)
@@ -214,11 +214,11 @@ func (this *HittableList) random(origin Point3, rng *RandExt) Vec3 {
 	return this.Objects[idx].random(origin, rng)
 }
 
-func GetRayColor(r *Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) Vec3 {
+func GetRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) Vec3 {
 	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, rng))
 }
 
-func getRayColor(r *Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, rng *RandExt) Vec3 {
+func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, rng *RandExt) Vec3 {
 	if depth >= maxDepth {
 		return noColor
 	}
@@ -283,7 +283,7 @@ func (this *RectXY) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, &Aabb{a, b}
 }
 
-func (this *RectXY) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *RectXY) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	t := (this.k - ray.Origin.Z) / ray.Direction.Z
 	if t < tMin || t > tMax {
 		return false, nil
@@ -333,7 +333,7 @@ func (this *RectXZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, &Aabb{a, b}
 }
 
-func (this *RectXZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *RectXZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	t := (this.k - ray.Origin.Y) / ray.Direction.Y
 	if t < tMin || t > tMax {
 		return false, nil
@@ -383,7 +383,7 @@ func (this *RectYZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, &Aabb{a, b}
 }
 
-func (this *RectYZ) hit(ray *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *RectYZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	t := (this.k - ray.Origin.X) / ray.Direction.X
 	if t < tMin || t > tMax {
 		return false, nil
@@ -422,7 +422,7 @@ type Box struct {
 	hittableNoPdf
 }
 
-func (this *Box) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *Box) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return this.sides.hit(r, tMin, tMax)
 }
 
@@ -449,7 +449,7 @@ type Translate struct {
 	offset Vec3
 }
 
-func (this *Translate) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *Translate) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 	ray := MakeRayFromDirection(r.Origin.Move(this.offset.Mul(-1)), r.Direction, r.Time)
 	hit, rec := this.obj.hit(ray, tMin, tMax)
 	if !hit {
@@ -513,7 +513,7 @@ func (this *RotateY) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return this.hasBox, this.bbox
 }
 
-func (this *RotateY) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *RotateY) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 	origin := MakePoint3(
 		this.cosTheta*r.Origin.X-this.sinTheta*r.Origin.Z,
 		r.Origin.Y,
@@ -553,7 +553,7 @@ func (this *FlipFace) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return this.obj.boundingBox(t0, t1)
 }
 
-func (this *FlipFace) hit(r *Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *FlipFace) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 	hit, rec := this.obj.hit(r, tMin, tMax)
 	if !hit {
 		return false, nil
