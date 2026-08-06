@@ -25,17 +25,17 @@ var (
 	sceneID            = flag.Int("scene", 0, "Scene ID")
 	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel")
 	numWorkers         = flag.Int("workers", 4, "Number of workers")
-	lookFrom        Point3
-	lookAt          Point3
-	vfov                     = 20.0
-	aperture                 = 0.0
-	world           Hittable = nil
-	lights          Hittable = nil
-	bgColor         Vec3
-	aspectRatio              = 16.0 / 9.0
-	imageWidth               = 400
-	samplesPerPixel          = 12
-	rng             *RandExt = nil
+	lookFrom           Point3
+	lookAt             Point3
+	vfov                        = 20.0
+	aperture                    = 0.0
+	world              Hittable = nil
+	lights             Hittable = nil
+	bgColor            Vec3
+	aspectRatio                 = 16.0 / 9.0
+	imageWidth                  = 400
+	samplesPerPixel             = 12
+	rng                *RandExt = nil
 )
 
 func main() {
@@ -100,7 +100,7 @@ func main() {
 	if *samplesPerPixelVar > 0 {
 		samplesPerPixel = *samplesPerPixelVar
 	}
-	samples := []Vec3{ MakeVec3(0.0, 0.0, 0.0) }
+	samples := []Vec3{MakeVec3(0.0, 0.0, 0.0)}
 	for i := 0; i < samplesPerPixel; i++ {
 		samples = append(samples, rng.RandomInUnitDisk())
 	}
@@ -133,9 +133,9 @@ func main() {
 				sumColor = sumColor.Add(rayColor)
 			}
 			sumColor = MakeVec3(
-				math.Sqrt(sumColor.X * scale),
-				math.Sqrt(sumColor.Y * scale),
-				math.Sqrt(sumColor.Z * scale),
+				math.Sqrt(sumColor.X*scale),
+				math.Sqrt(sumColor.Y*scale),
+				math.Sqrt(sumColor.Z*scale),
 			)
 			myImg.Set(p.x, imageHeight-p.y-1, sumColor.AsColor())
 		}

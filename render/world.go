@@ -170,7 +170,7 @@ type HittableList struct {
 }
 
 func MakeHittableList(objects ...Hittable) *HittableList {
-	return &HittableList{ objects }
+	return &HittableList{objects}
 }
 
 func (this *HittableList) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
