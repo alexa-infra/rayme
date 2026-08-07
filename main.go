@@ -27,6 +27,7 @@ var (
 	sceneID            = flag.Int("scene", 0, "Scene ID")
 	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel")
 	numWorkers         = flag.Int("workers", 4, "Number of workers")
+	tonemapVar         = flag.String("tonemap", "aces", "Tone mapping operator: \"aces\", \"reinhard\", or \"none\"")
 	debugPixel         = flag.String("debug-pixel", "", "trace every sample's bounce path for one pixel, e.g. \"120,340\" (coordinates as in output.png, origin top-left)")
 	lookFrom           Point3
 	lookAt             Point3
@@ -44,6 +45,19 @@ var (
 func main() {
 	flag.Parse()
 	rng = MakeRandExt(seed)
+
+	var tonemap func(Vec3) Vec3
+	switch *tonemapVar {
+	case "aces":
+		tonemap = ACESFilm
+	case "reinhard":
+		tonemap = Reinhard
+	case "none":
+		tonemap = func(c Vec3) Vec3 { return c }
+	default:
+		fmt.Printf("unknown tonemap %q, want \"aces\", \"reinhard\", or \"none\"\n", *tonemapVar)
+		os.Exit(1)
+	}
 
 	if *sceneID == 0 {
 		world = randomScene()
@@ -140,10 +154,11 @@ func main() {
 				}
 				sumColor = sumColor.Add(rayColor)
 			}
+			sumColor = tonemap(sumColor.Mul(scale))
 			sumColor = MakeVec3(
-				math.Sqrt(sumColor.X*scale),
-				math.Sqrt(sumColor.Y*scale),
-				math.Sqrt(sumColor.Z*scale),
+				math.Sqrt(sumColor.X),
+				math.Sqrt(sumColor.Y),
+				math.Sqrt(sumColor.Z),
 			)
 			myImg.Set(p.x, imageHeight-p.y-1, sumColor.AsColor())
 		}
