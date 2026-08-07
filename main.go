@@ -211,10 +211,12 @@ func logPixelTrace(sample int, u, v float64, color Vec3, trace []BounceInfo) {
 			log.Printf("  depth=%d %s", b.Depth, b.Note)
 			continue
 		}
-		log.Printf("  depth=%d dist=%.4f hit=(%.2f,%.2f,%.2f) mat=%s attenuation=(%.3f,%.3f,%.3f) emitted=(%.3f,%.3f,%.3f) pdf=%.6f rrProb=%.3f note=%s",
+		log.Printf("  depth=%d dist=%.4f hit=(%.2f,%.2f,%.2f) mat=%s attenuation=(%.3f,%.3f,%.3f) emittedRaw=(%.3f,%.3f,%.3f) emitWeight=%.3f emitted=(%.3f,%.3f,%.3f) direct=(%.3f,%.3f,%.3f) bsdfPdf=%.6f rrProb=%.3f note=%s",
 			b.Depth, b.Distance, b.HitPoint.X, b.HitPoint.Y, b.HitPoint.Z, b.MaterialType,
 			b.Attenuation.X, b.Attenuation.Y, b.Attenuation.Z,
+			b.EmittedRaw.X, b.EmittedRaw.Y, b.EmittedRaw.Z, b.EmitWeight,
 			b.Emitted.X, b.Emitted.Y, b.Emitted.Z,
+			b.Direct.X, b.Direct.Y, b.Direct.Z,
 			b.Pdf, b.RRProb, b.Note)
 	}
 }

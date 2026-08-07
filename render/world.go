@@ -10,7 +10,6 @@ const (
 	rrStartBounce     = 16
 	rrMinProb         = 0.3
 	maxSampleRadiance = 3.0
-	minPdfVal         = 1e-3
 )
 
 func clampRadiance(c Vec3) Vec3 {
@@ -19,6 +18,14 @@ func clampRadiance(c Vec3) Vec3 {
 		return c
 	}
 	return c.Mul(maxSampleRadiance / m)
+}
+
+// powerHeuristic combines two sampling techniques' pdfs (beta=2), giving
+// lower variance than the balance heuristic when the techniques' pdfs are
+// mismatched (e.g. a small bright light vs. a wide cosine lobe).
+func powerHeuristic(a, b float64) float64 {
+	a2 := a * a
+	return a2 / (a2 + b*b)
 }
 
 type HitRecord struct {
@@ -220,7 +227,8 @@ func (this *HittableList) random(origin Point3, rng *RandExt) Vec3 {
 }
 
 func GetRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) Vec3 {
-	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, rng, nil))
+	// cameFromSpecular=true, bsdfPdf=0 for the primary ray: no prior NEE sample to weight against
+	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, rng, nil))
 }
 
 // BounceInfo is a diagnostic snapshot of one bounce along a traced path, for
@@ -232,8 +240,11 @@ type BounceInfo struct {
 	HitPoint     Point3
 	MaterialType string
 	Attenuation  Vec3    // srec.attenuation as it will multiply the recursive (indirect) term
-	Emitted      Vec3    // Le at this hit
-	Pdf          float64 // mixture pdf value used to weight this bounce; -1 if not applicable
+	EmittedRaw   Vec3    // Le at this hit, before MIS weighting
+	EmitWeight   float64 // MIS weight applied to EmittedRaw; -1 if not applicable (specular bounce, primary ray, or no lights)
+	Emitted      Vec3    // Le after weighting; what's actually added at this vertex
+	Direct       Vec3    // NEE contribution sampled at this vertex
+	Pdf          float64 // srec.pdf (bsdf pdf of the sampled direction); -1 for specular bounces
 	RRProb       float64 // -1 if Russian roulette wasn't evaluated this bounce
 	Note         string  // why the path continued or stopped here
 }
@@ -242,94 +253,132 @@ type BounceInfo struct {
 // trace of the path, for inspecting a specific pixel's samples by hand.
 func GetRayColorTraced(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) (Vec3, []BounceInfo) {
 	trace := make([]BounceInfo, 0, maxDepth)
-	color := getRayColor(r, bgColor, world, lights, 0, maxDepth, rng, &trace)
+	color := getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, rng, &trace)
 	return clampRadiance(color), trace
 }
 
-func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, rng *RandExt, trace *[]BounceInfo) Vec3 {
+func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, cameFromSpecular bool, bsdfPdf float64, rng *RandExt, trace *[]BounceInfo) Vec3 {
 	if depth >= maxDepth {
 		if trace != nil {
-			*trace = append(*trace, BounceInfo{Depth: depth, Pdf: -1, RRProb: -1, Note: "max depth reached"})
+			*trace = append(*trace, BounceInfo{Depth: depth, EmitWeight: -1, Pdf: -1, RRProb: -1, Note: "max depth reached"})
 		}
 		return noColor
 	}
 	hit, rec := world.hit(r, 0.001, 10000)
 	if !hit {
 		if trace != nil {
-			*trace = append(*trace, BounceInfo{Depth: depth, Pdf: -1, RRProb: -1, Note: "left the scene (background)"})
+			*trace = append(*trace, BounceInfo{Depth: depth, EmitWeight: -1, Pdf: -1, RRProb: -1, Note: "left the scene (background)"})
 		}
 		return bgColor
 	}
 
-	var emitted Vec3
+	emittedRaw := noColor
+	emitWeight := -1.0
+	emitted := noColor
 	if rec.frontFace {
-		emitted = rec.Material.Emitted(rec.u, rec.v, rec.p)
-	} else {
-		emitted = noColor
+		emittedRaw = rec.Material.Emitted(rec.u, rec.v, rec.p)
+		if !emittedRaw.NearZero() {
+			if cameFromSpecular || lights == nil {
+				emitted = emittedRaw
+			} else {
+				// this light may also have been reachable by NEE from the
+				// previous vertex; weight by power heuristic so we don't
+				// double-count it.
+				lightPdfHere := lights.pdfValue(r.Origin, r.Direction)
+				emitWeight = powerHeuristic(bsdfPdf, lightPdfHere)
+				emitted = emittedRaw.Mul(emitWeight)
+			}
+		}
 	}
+
 	scattered, srec := rec.Material.Scatter(r, rec, rng)
 	if !scattered {
 		if trace != nil {
 			*trace = append(*trace, BounceInfo{
 				Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
-				MaterialType: fmt.Sprintf("%T", rec.Material), Emitted: emitted,
+				MaterialType: fmt.Sprintf("%T", rec.Material), EmittedRaw: emittedRaw, EmitWeight: emitWeight, Emitted: emitted,
 				Pdf: -1, RRProb: -1, Note: "no scatter (absorbed or emissive)",
 			})
 		}
 		return emitted
 	}
-	albedo := srec.attenuation
-	pdfVal := -1.0
-	if !srec.isSpecular && lights != nil {
-		lightPdf := MakeHittablePdf(lights, rec.p)
-		cosinePdf := MakeCosinePdf(rec.n)
-		mixPdf := MakeMixturePdf(lightPdf, cosinePdf)
 
-		srec.specular = MakeRayFromDirection(rec.p, mixPdf.generate(rng), r.Time)
-		pdfVal = mixPdf.value(srec.specular.Direction)
-		if pdfVal <= 0 {
-			if trace != nil {
-				*trace = append(*trace, BounceInfo{
-					Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
-					MaterialType: fmt.Sprintf("%T", rec.Material), Emitted: emitted,
-					Pdf: pdfVal, RRProb: -1, Note: "pdf<=0, terminated",
-				})
-			}
-			return emitted
-		}
-		pdfVal = Max(pdfVal, minPdfVal)
-		srec.attenuation = srec.attenuation.Mul(rec.Material.ScatteringPDF(r, rec, srec.specular)).Mul(1 / pdfVal)
+	direct := noColor
+	if !srec.isSpecular && lights != nil {
+		direct = sampleDirectLight(r, rec, srec.attenuation, world, lights, rng)
 	}
 
 	rrProb := -1.0
+	p := 1.0
 	if depth >= rrStartBounce {
-		// survival probability is based on the raw material albedo (stable,
-		// bounded [0,1]), not the post-MIS attenuation, which can itself
-		// spike from the 1/pdfVal term and would otherwise compound noise.
-		p := Clamp(albedo.MaxComponent(), rrMinProb, 1.0)
+		// survival probability is based on this bounce's attenuation
+		// (bounded [0,1] for physically sane materials).
+		p = Clamp(srec.attenuation.MaxComponent(), rrMinProb, 1.0)
 		rrProb = p
 		if rng.Float64() > p {
 			if trace != nil {
 				*trace = append(*trace, BounceInfo{
 					Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
-					MaterialType: fmt.Sprintf("%T", rec.Material), Attenuation: srec.attenuation, Emitted: emitted,
-					Pdf: pdfVal, RRProb: rrProb, Note: "killed by Russian roulette",
+					MaterialType: fmt.Sprintf("%T", rec.Material), Attenuation: srec.attenuation,
+					EmittedRaw: emittedRaw, EmitWeight: emitWeight, Emitted: emitted, Direct: direct,
+					Pdf: -1, RRProb: rrProb, Note: "killed by Russian roulette",
 				})
 			}
-			return emitted
+			return emitted.Add(direct)
 		}
-		srec.attenuation = srec.attenuation.Mul(1 / p)
+	}
+
+	bsdfPdfNext := -1.0
+	if !srec.isSpecular {
+		bsdfPdfNext = srec.pdf
 	}
 
 	if trace != nil {
 		*trace = append(*trace, BounceInfo{
 			Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
-			MaterialType: fmt.Sprintf("%T", rec.Material), Attenuation: srec.attenuation, Emitted: emitted,
-			Pdf: pdfVal, RRProb: rrProb, Note: "scattered",
+			MaterialType: fmt.Sprintf("%T", rec.Material), Attenuation: srec.attenuation,
+			EmittedRaw: emittedRaw, EmitWeight: emitWeight, Emitted: emitted, Direct: direct,
+			Pdf: bsdfPdfNext, RRProb: rrProb, Note: "scattered",
 		})
 	}
 
-	return getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, rng, trace).MulVec(srec.attenuation).Add(emitted)
+	indirect := getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, srec.isSpecular, bsdfPdfNext, rng, trace)
+	indirect = indirect.MulVec(srec.attenuation).Mul(1 / p)
+
+	return emitted.Add(direct).Add(indirect)
+}
+
+// sampleDirectLight performs explicit next-event estimation: sample a point
+// on the light, shadow-test it against the whole scene, and if visible,
+// return its contribution weighted against the BSDF-sampling technique
+// (power heuristic) to combine correctly with the indirect bounce.
+func sampleDirectLight(r Ray, rec *HitRecord, albedo Vec3, world Hittable, lights Hittable, rng *RandExt) Vec3 {
+	lightDir := lights.random(rec.p, rng)
+	// MakeRayFromDirection normalizes; pdfValue must see that same normalized
+	// direction (lights.random returns a vector whose magnitude is the
+	// distance to the sampled point, not a unit vector, which would silently
+	// scale pdfValue's cosine term by that distance otherwise).
+	shadowRay := MakeRayFromDirection(rec.p, lightDir, r.Time)
+	lightPdfVal := lights.pdfValue(rec.p, shadowRay.Direction)
+	if lightPdfVal <= 0 {
+		return noColor
+	}
+	hit, lrec := world.hit(shadowRay, 0.001, 10000)
+	if !hit || !lrec.frontFace {
+		return noColor // occluded, or grazing away from the sampled surface
+	}
+	le := lrec.Material.Emitted(lrec.u, lrec.v, lrec.p)
+	if le.NearZero() {
+		return noColor // shadow ray hit something, but it wasn't emissive
+	}
+	bsdfPdfVal := rec.Material.ScatteringPDF(r, rec, shadowRay)
+	if bsdfPdfVal <= 0 {
+		return noColor
+	}
+	weight := powerHeuristic(lightPdfVal, bsdfPdfVal)
+	// albedo*bsdfPdfVal == (albedo/pi)*cosine == Lambertian BRDF*cosine,
+	// since ScatteringPDF is exactly the cosine/pi term for this material.
+	return albedo.Mul(bsdfPdfVal).MulVec(le).Mul(weight / lightPdfVal)
 }
 
 type RectXY struct {
