@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	. "github.com/alexa-infra/rayme/math"
 	"math"
 )
@@ -219,15 +220,44 @@ func (this *HittableList) random(origin Point3, rng *RandExt) Vec3 {
 }
 
 func GetRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) Vec3 {
-	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, rng))
+	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, rng, nil))
 }
 
-func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, rng *RandExt) Vec3 {
+// BounceInfo is a diagnostic snapshot of one bounce along a traced path, for
+// use with GetRayColorTraced to inspect a single pixel's path by hand.
+type BounceInfo struct {
+	Depth        int
+	Hit          bool // false if the ray left the scene or hit maxDepth before any intersection
+	Distance     float64
+	HitPoint     Point3
+	MaterialType string
+	Attenuation  Vec3    // srec.attenuation as it will multiply the recursive (indirect) term
+	Emitted      Vec3    // Le at this hit
+	Pdf          float64 // mixture pdf value used to weight this bounce; -1 if not applicable
+	RRProb       float64 // -1 if Russian roulette wasn't evaluated this bounce
+	Note         string  // why the path continued or stopped here
+}
+
+// GetRayColorTraced behaves like GetRayColor but also returns a per-bounce
+// trace of the path, for inspecting a specific pixel's samples by hand.
+func GetRayColorTraced(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) (Vec3, []BounceInfo) {
+	trace := make([]BounceInfo, 0, maxDepth)
+	color := getRayColor(r, bgColor, world, lights, 0, maxDepth, rng, &trace)
+	return clampRadiance(color), trace
+}
+
+func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, rng *RandExt, trace *[]BounceInfo) Vec3 {
 	if depth >= maxDepth {
+		if trace != nil {
+			*trace = append(*trace, BounceInfo{Depth: depth, Pdf: -1, RRProb: -1, Note: "max depth reached"})
+		}
 		return noColor
 	}
 	hit, rec := world.hit(r, 0.001, 10000)
 	if !hit {
+		if trace != nil {
+			*trace = append(*trace, BounceInfo{Depth: depth, Pdf: -1, RRProb: -1, Note: "left the scene (background)"})
+		}
 		return bgColor
 	}
 
@@ -239,35 +269,67 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 	}
 	scattered, srec := rec.Material.Scatter(r, rec, rng)
 	if !scattered {
+		if trace != nil {
+			*trace = append(*trace, BounceInfo{
+				Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
+				MaterialType: fmt.Sprintf("%T", rec.Material), Emitted: emitted,
+				Pdf: -1, RRProb: -1, Note: "no scatter (absorbed or emissive)",
+			})
+		}
 		return emitted
 	}
 	albedo := srec.attenuation
+	pdfVal := -1.0
 	if !srec.isSpecular && lights != nil {
 		lightPdf := MakeHittablePdf(lights, rec.p)
 		cosinePdf := MakeCosinePdf(rec.n)
 		mixPdf := MakeMixturePdf(lightPdf, cosinePdf)
 
 		srec.specular = MakeRayFromDirection(rec.p, mixPdf.generate(rng), r.Time)
-		pdfVal := mixPdf.value(srec.specular.Direction)
+		pdfVal = mixPdf.value(srec.specular.Direction)
 		if pdfVal <= 0 {
+			if trace != nil {
+				*trace = append(*trace, BounceInfo{
+					Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
+					MaterialType: fmt.Sprintf("%T", rec.Material), Emitted: emitted,
+					Pdf: pdfVal, RRProb: -1, Note: "pdf<=0, terminated",
+				})
+			}
 			return emitted
 		}
 		pdfVal = Max(pdfVal, minPdfVal)
 		srec.attenuation = srec.attenuation.Mul(rec.Material.ScatteringPDF(r, rec, srec.specular)).Mul(1 / pdfVal)
 	}
 
+	rrProb := -1.0
 	if depth >= rrStartBounce {
 		// survival probability is based on the raw material albedo (stable,
 		// bounded [0,1]), not the post-MIS attenuation, which can itself
 		// spike from the 1/pdfVal term and would otherwise compound noise.
 		p := Clamp(albedo.MaxComponent(), rrMinProb, 1.0)
+		rrProb = p
 		if rng.Float64() > p {
+			if trace != nil {
+				*trace = append(*trace, BounceInfo{
+					Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
+					MaterialType: fmt.Sprintf("%T", rec.Material), Attenuation: srec.attenuation, Emitted: emitted,
+					Pdf: pdfVal, RRProb: rrProb, Note: "killed by Russian roulette",
+				})
+			}
 			return emitted
 		}
 		srec.attenuation = srec.attenuation.Mul(1 / p)
 	}
 
-	return getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, rng).MulVec(srec.attenuation).Add(emitted)
+	if trace != nil {
+		*trace = append(*trace, BounceInfo{
+			Depth: depth, Hit: true, Distance: rec.t, HitPoint: rec.p,
+			MaterialType: fmt.Sprintf("%T", rec.Material), Attenuation: srec.attenuation, Emitted: emitted,
+			Pdf: pdfVal, RRProb: rrProb, Note: "scattered",
+		})
+	}
+
+	return getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, rng, trace).MulVec(srec.attenuation).Add(emitted)
 }
 
 type RectXY struct {

@@ -10,6 +10,8 @@ import (
 	"log"
 	"math"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -25,6 +27,7 @@ var (
 	sceneID            = flag.Int("scene", 0, "Scene ID")
 	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel")
 	numWorkers         = flag.Int("workers", 4, "Number of workers")
+	debugPixel         = flag.String("debug-pixel", "", "trace every sample's bounce path for one pixel, e.g. \"120,340\" (coordinates as in output.png, origin top-left)")
 	lookFrom           Point3
 	lookAt             Point3
 	vfov                        = 20.0
@@ -109,6 +112,7 @@ func main() {
 	startFull := time.Now()
 
 	imageHeight := int(float64(imageWidth) / aspectRatio)
+	debugX, debugY := parseDebugPixel(*debugPixel, imageHeight)
 	myImg := image.NewRGBA64(image.Rect(0, 0, imageWidth, imageHeight))
 	scale := 1.0 / float64(len(samples))
 	zero := MakeVec3(0, 0, 0)
@@ -125,11 +129,18 @@ func main() {
 				break
 			}
 			sumColor := zero
-			for _, s := range samples {
+			for sampleIdx, s := range samples {
 				u := (float64(p.x) + s.X) / float64(imageWidth-1)
 				v := (float64(p.y) + s.Y) / float64(imageHeight-1)
 				ray := camera.CastRay(u, v, rng1)
-				rayColor := GetRayColor(ray, bgColor, world, lights, maxDepth, rng1)
+				var rayColor Vec3
+				if p.x == debugX && p.y == debugY {
+					var trace []BounceInfo
+					rayColor, trace = GetRayColorTraced(ray, bgColor, world, lights, maxDepth, rng1)
+					logPixelTrace(sampleIdx, u, v, rayColor, trace)
+				} else {
+					rayColor = GetRayColor(ray, bgColor, world, lights, maxDepth, rng1)
+				}
 				sumColor = sumColor.Add(rayColor)
 			}
 			sumColor = MakeVec3(
@@ -167,6 +178,44 @@ func main() {
 	if err != nil {
 		fmt.Println("can't close file")
 		os.Exit(1)
+	}
+}
+
+// parseDebugPixel parses the "-debug-pixel=x,y" flag. Input y is given in
+// output.png coordinates (origin top-left); it's converted to the renderer's
+// internal bottom-up y so it matches p.y in renderPixel's loop. Returns
+// (-1, -1) when debugging is off.
+func parseDebugPixel(spec string, imageHeight int) (int, int) {
+	if spec == "" {
+		return -1, -1
+	}
+	parts := strings.Split(spec, ",")
+	if len(parts) != 2 {
+		log.Fatalf("invalid -debug-pixel %q, want \"x,y\"", spec)
+	}
+	x, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+	if err != nil {
+		log.Fatalf("invalid -debug-pixel %q: %v", spec, err)
+	}
+	yImg, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil {
+		log.Fatalf("invalid -debug-pixel %q: %v", spec, err)
+	}
+	return x, imageHeight - yImg - 1
+}
+
+func logPixelTrace(sample int, u, v float64, color Vec3, trace []BounceInfo) {
+	log.Printf("debug-pixel sample=%d uv=(%.4f,%.4f) color=(%.3f,%.3f,%.3f)", sample, u, v, color.X, color.Y, color.Z)
+	for _, b := range trace {
+		if !b.Hit {
+			log.Printf("  depth=%d %s", b.Depth, b.Note)
+			continue
+		}
+		log.Printf("  depth=%d dist=%.4f hit=(%.2f,%.2f,%.2f) mat=%s attenuation=(%.3f,%.3f,%.3f) emitted=(%.3f,%.3f,%.3f) pdf=%.6f rrProb=%.3f note=%s",
+			b.Depth, b.Distance, b.HitPoint.X, b.HitPoint.Y, b.HitPoint.Z, b.MaterialType,
+			b.Attenuation.X, b.Attenuation.Y, b.Attenuation.Z,
+			b.Emitted.X, b.Emitted.Y, b.Emitted.Z,
+			b.Pdf, b.RRProb, b.Note)
 	}
 }
 
