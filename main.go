@@ -103,10 +103,6 @@ func main() {
 	if *samplesPerPixelVar > 0 {
 		samplesPerPixel = *samplesPerPixelVar
 	}
-	samples := []Vec3{MakeVec3(0.0, 0.0, 0.0)}
-	for i := 0; i < samplesPerPixel; i++ {
-		samples = append(samples, rng.RandomInUnitDisk())
-	}
 	camera := MakeCamera(lookFrom, lookAt, MakeVec3(0, 1, 0), vfov, aspectRatio, aperture, distToFocus, 0.0, 1.0)
 
 	startFull := time.Now()
@@ -114,7 +110,7 @@ func main() {
 	imageHeight := int(float64(imageWidth) / aspectRatio)
 	debugX, debugY := parseDebugPixel(*debugPixel, imageHeight)
 	myImg := image.NewRGBA64(image.Rect(0, 0, imageWidth, imageHeight))
-	scale := 1.0 / float64(len(samples))
+	scale := 1.0 / float64(samplesPerPixel)
 	zero := MakeVec3(0, 0, 0)
 	type Pixel struct {
 		x, y int
@@ -129,6 +125,7 @@ func main() {
 				break
 			}
 			sumColor := zero
+			samples := rng1.StratifiedSquare(samplesPerPixel)
 			for sampleIdx, s := range samples {
 				u := (float64(p.x) + s.X) / float64(imageWidth-1)
 				v := (float64(p.y) + s.Y) / float64(imageHeight-1)

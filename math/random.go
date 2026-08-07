@@ -40,6 +40,39 @@ func (this *RandExt) RandomInHemisphere(normal Vec3) Vec3 {
 	return v.Mul(-1.0)
 }
 
+// StratifiedSquare returns n jittered samples covering [0,1)x[0,1). Samples
+// are stratified into a ceil(sqrt(n)) x ceil(sqrt(n)) grid of cells (one
+// jittered point per cell) and the cell order is shuffled, so consumers that
+// only take a prefix of the result still get a spread-out subset rather than
+// a corner of the grid. This reduces sample clumping compared to drawing n
+// points uniformly at random, which is prone to leaving gaps and forming
+// clusters.
+func (this *RandExt) StratifiedSquare(n int) []Vec3 {
+	if n <= 0 {
+		return nil
+	}
+	grid := int(math.Ceil(math.Sqrt(float64(n))))
+	cell := 1.0 / float64(grid)
+	type cellIdx struct{ i, j int }
+	cells := make([]cellIdx, 0, grid*grid)
+	for i := 0; i < grid; i++ {
+		for j := 0; j < grid; j++ {
+			cells = append(cells, cellIdx{i, j})
+		}
+	}
+	this.Rand.Shuffle(len(cells), func(a, b int) {
+		cells[a], cells[b] = cells[b], cells[a]
+	})
+	samples := make([]Vec3, n)
+	for k := 0; k < n; k++ {
+		c := cells[k%len(cells)]
+		x := (float64(c.i) + this.Rand.Float64()) * cell
+		y := (float64(c.j) + this.Rand.Float64()) * cell
+		samples[k] = Vec3{x, y, 0.0}
+	}
+	return samples
+}
+
 func (this *RandExt) RandomInUnitDisk() Vec3 {
 	angle := this.Between(0, 2*math.Pi)
 	r := this.Between(0, 1)
