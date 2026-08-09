@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,14 +22,27 @@ const (
 	maxDepth    = 50
 	distToFocus = 10
 	seed        = 99
+
+	// adaptiveCheckEvery re-checks the convergence criterion every N samples
+	// past adaptiveMinSamples, rather than after every single sample, since
+	// the running variance estimate is too noisy to act on one sample at a
+	// time and recomputing it is wasted work between checks.
+	adaptiveCheckEvery = 4
+	// adaptiveLumFloor keeps the relative-error check from demanding an
+	// unreasonably small absolute standard error on near-black pixels, where
+	// meanLum is close to zero.
+	adaptiveLumFloor = 1e-4
 )
 
 var (
 	sceneID            = flag.Int("scene", 0, "Scene ID")
-	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel")
+	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel (upper bound, when -adaptive is set)")
 	numWorkers         = flag.Int("workers", 4, "Number of workers")
 	tonemapVar         = flag.String("tonemap", "aces", "Tone mapping operator: \"aces\", \"reinhard\", or \"none\"")
 	debugPixel         = flag.String("debug-pixel", "", "trace every sample's bounce path for one pixel, e.g. \"120,340\" (coordinates as in output.png, origin top-left)")
+	adaptive           = flag.Bool("adaptive", true, "stop sampling a pixel early once its running variance converges, instead of always taking -samples samples")
+	adaptiveMinSamples = flag.Int("adaptive-min-samples", 8, "samples taken before adaptive sampling is allowed to stop a pixel early")
+	adaptiveThreshold  = flag.Float64("adaptive-threshold", 0.05, "stop sampling once the estimated relative standard error of the pixel's mean luminance drops below this")
 	lookFrom           Point3
 	lookAt             Point3
 	vfov                        = 20.0
@@ -124,8 +138,12 @@ func main() {
 	imageHeight := int(float64(imageWidth) / aspectRatio)
 	debugX, debugY := parseDebugPixel(*debugPixel, imageHeight)
 	myImg := image.NewRGBA64(image.Rect(0, 0, imageWidth, imageHeight))
-	scale := 1.0 / float64(samplesPerPixel)
 	zero := MakeVec3(0, 0, 0)
+	minSamples := *adaptiveMinSamples
+	if minSamples > samplesPerPixel {
+		minSamples = samplesPerPixel
+	}
+	var totalSamples int64
 	type Pixel struct {
 		x, y int
 	}
@@ -140,6 +158,12 @@ func main() {
 			}
 			sumColor := zero
 			samples := rng1.StratifiedSquare(samplesPerPixel)
+			// Welford's online algorithm for the running mean/variance of
+			// each sample's luminance, used by the adaptive stopping check
+			// below.
+			n := 0
+			meanLum := 0.0
+			m2Lum := 0.0
 			for sampleIdx, s := range samples {
 				u := (float64(p.x) + s.X) / float64(imageWidth-1)
 				v := (float64(p.y) + s.Y) / float64(imageHeight-1)
@@ -153,8 +177,25 @@ func main() {
 					rayColor = GetRayColor(ray, bgColor, world, lights, maxDepth, rng1)
 				}
 				sumColor = sumColor.Add(rayColor)
+				n++
+
+				if *adaptive {
+					lum := rayColor.Luminance()
+					delta := lum - meanLum
+					meanLum += delta / float64(n)
+					m2Lum += delta * (lum - meanLum)
+
+					if n >= minSamples && n%adaptiveCheckEvery == 0 {
+						variance := m2Lum / float64(n-1)
+						stderr := math.Sqrt(variance / float64(n))
+						if stderr <= *adaptiveThreshold*math.Max(meanLum, adaptiveLumFloor) {
+							break
+						}
+					}
+				}
 			}
-			sumColor = tonemap(sumColor.Mul(scale))
+			atomic.AddInt64(&totalSamples, int64(n))
+			sumColor = tonemap(sumColor.Mul(1.0 / float64(n)))
 			sumColor = MakeVec3(
 				math.Sqrt(sumColor.X),
 				math.Sqrt(sumColor.Y),
@@ -176,6 +217,10 @@ func main() {
 	close(in)
 	wg.Wait()
 	fmt.Printf("\nFull time: %9.2f seconds\n", time.Since(startFull).Seconds())
+	if *adaptive {
+		avgSamples := float64(totalSamples) / float64(imageWidth*imageHeight)
+		fmt.Printf("Adaptive sampling: avg %.1f samples/pixel (cap %d)\n", avgSamples, samplesPerPixel)
+	}
 	outImage, err := os.Create("output.png")
 	if err != nil {
 		fmt.Println("can't open file to write")

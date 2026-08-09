@@ -58,6 +58,12 @@ func (v Vec3) MaxComponent() float64 {
 	return Max(Max(v.X, v.Y), v.Z)
 }
 
+// Luminance is the relative luminance of a linear RGB color (Rec. 709
+// coefficients), used as a scalar proxy for per-pixel variance estimation.
+func (v Vec3) Luminance() float64 {
+	return 0.2126*v.X + 0.7152*v.Y + 0.0722*v.Z
+}
+
 func (v Vec3) Length() float64 {
 	return math.Sqrt(v.Length2())
 }
