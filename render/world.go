@@ -305,7 +305,7 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 
 	direct := noColor
 	if !srec.isSpecular && lights != nil {
-		direct = sampleDirectLight(r, rec, srec.attenuation, world, lights, rng)
+		direct = sampleDirectLight(r, rec, world, lights, rng)
 	}
 
 	rrProb := -1.0
@@ -352,7 +352,7 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 // on the light, shadow-test it against the whole scene, and if visible,
 // return its contribution weighted against the BSDF-sampling technique
 // (power heuristic) to combine correctly with the indirect bounce.
-func sampleDirectLight(r Ray, rec *HitRecord, albedo Vec3, world Hittable, lights Hittable, rng *RandExt) Vec3 {
+func sampleDirectLight(r Ray, rec *HitRecord, world Hittable, lights Hittable, rng *RandExt) Vec3 {
 	lightDir := lights.random(rec.p, rng)
 	// MakeRayFromDirection normalizes; pdfValue must see that same normalized
 	// direction (lights.random returns a vector whose magnitude is the
@@ -375,10 +375,9 @@ func sampleDirectLight(r Ray, rec *HitRecord, albedo Vec3, world Hittable, light
 	if bsdfPdfVal <= 0 {
 		return noColor
 	}
+	bsdfCosine := rec.Material.BSDFCosine(r, rec, shadowRay)
 	weight := powerHeuristic(lightPdfVal, bsdfPdfVal)
-	// albedo*bsdfPdfVal == (albedo/pi)*cosine == Lambertian BRDF*cosine,
-	// since ScatteringPDF is exactly the cosine/pi term for this material.
-	return albedo.Mul(bsdfPdfVal).MulVec(le).Mul(weight / lightPdfVal)
+	return bsdfCosine.MulVec(le).Mul(weight / lightPdfVal)
 }
 
 type RectXY struct {

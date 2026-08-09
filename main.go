@@ -260,7 +260,12 @@ func randomScene() Hittable {
 				} else if chooseMat > 0.95 {
 					albedo := MakeVec3(rng.Between(0.5, 1.0), rng.Between(0.5, 1.0), rng.Between(0.5, 1.0))
 					fuzz := rng.Between(0.0, 0.5)
-					mat := MakeMetal(albedo, fuzz)
+					var mat Material
+					if chooseMat > 0.9999 {
+						mat = MakeMetal(albedo, fuzz)
+					} else {
+						mat = MakeGlossy(MakeVec3(0.95, 0.64, 0.54), 0.45)
+					}
 					sphere := &Sphere{Center: center, Radius: 0.2, Material: mat}
 					world.Objects = append(world.Objects, sphere)
 				} else {
@@ -331,6 +336,10 @@ func cornellBox() (world, lights Hittable) {
 	white := MakeLambertianSolidColor(MakeVec3(0.73, 0.73, 0.73))
 	green := MakeLambertianSolidColor(MakeVec3(0.12, 0.45, 0.15))
 	light := MakeDiffuseLightFromColor(MakeVec3(15, 15, 15))
+	// brushed copper: tinted Fresnel reflectance at normal incidence, some
+	// roughness so the area light's reflection stays a soft, elongated
+	// highlight rather than a sharp mirror image.
+	copper := MakeGlossy(MakeVec3(0.95, 0.64, 0.54), 0.45)
 
 	world = MakeHittableList(
 		MakeRectYZ(0, 0, 555, 555, 555, green),
@@ -348,7 +357,7 @@ func cornellBox() (world, lights Hittable) {
 		),
 		MakeTranslate(
 			MakeRotateY(
-				MakeBox(MakePoint3(0, 0, 0), MakePoint3(165, 165, 165), white),
+				MakeBox(MakePoint3(0, 0, 0), MakePoint3(165, 165, 165), copper),
 				-18,
 			),
 			MakeVec3(130, 0, 65),
