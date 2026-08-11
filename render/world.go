@@ -269,7 +269,15 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 		if trace != nil {
 			*trace = append(*trace, BounceInfo{Depth: depth, EmitWeight: -1, Pdf: -1, RRProb: -1, Note: "left the scene (background)"})
 		}
-		return bgColor
+		if cameFromSpecular || lights == nil {
+			return bgColor
+		}
+		// symmetric to the emissive-surface case below: this bounce may also
+		// have been reachable by NEE sampling the sky from the previous
+		// vertex, so weight by power heuristic to avoid double-counting it.
+		lightPdfHere := lights.pdfValue(r.Origin, r.Direction)
+		weight := powerHeuristic(bsdfPdf, lightPdfHere)
+		return bgColor.Mul(weight)
 	}
 
 	emittedRaw := noColor
@@ -305,7 +313,7 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 
 	direct := noColor
 	if !srec.isSpecular && lights != nil {
-		direct = sampleDirectLight(r, rec, world, lights, rng)
+		direct = sampleDirectLight(r, rec, world, lights, bgColor, rng)
 	}
 
 	rrProb := -1.0
@@ -351,8 +359,11 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 // sampleDirectLight performs explicit next-event estimation: sample a point
 // on the light, shadow-test it against the whole scene, and if visible,
 // return its contribution weighted against the BSDF-sampling technique
-// (power heuristic) to combine correctly with the indirect bounce.
-func sampleDirectLight(r Ray, rec *HitRecord, world Hittable, lights Hittable, rng *RandExt) Vec3 {
+// (power heuristic) to combine correctly with the indirect bounce. A shadow
+// ray that escapes the scene entirely (no hit) is treated as reaching an
+// unoccluded sky (see SkyLight): its radiance is bgColor rather than a
+// surface's emission.
+func sampleDirectLight(r Ray, rec *HitRecord, world Hittable, lights Hittable, bgColor Vec3, rng *RandExt) Vec3 {
 	lightDir := lights.random(rec.p, rng)
 	// MakeRayFromDirection normalizes; pdfValue must see that same normalized
 	// direction (lights.random returns a vector whose magnitude is the
@@ -364,12 +375,16 @@ func sampleDirectLight(r Ray, rec *HitRecord, world Hittable, lights Hittable, r
 		return noColor
 	}
 	hit, lrec := world.hit(shadowRay, 0.001, 10000)
-	if !hit || !lrec.frontFace {
+	var le Vec3
+	if !hit {
+		le = bgColor
+	} else if !lrec.frontFace {
 		return noColor // occluded, or grazing away from the sampled surface
-	}
-	le := lrec.Material.Emitted(lrec.u, lrec.v, lrec.p)
-	if le.NearZero() {
-		return noColor // shadow ray hit something, but it wasn't emissive
+	} else {
+		le = lrec.Material.Emitted(lrec.u, lrec.v, lrec.p)
+		if le.NearZero() {
+			return noColor // shadow ray hit something, but it wasn't emissive
+		}
 	}
 	bsdfPdfVal := rec.Material.ScatteringPDF(r, rec, shadowRay)
 	if bsdfPdfVal <= 0 {
