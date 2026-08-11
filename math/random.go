@@ -81,16 +81,16 @@ func (this *RandExt) RandomInUnitDisk() Vec3 {
 	return Vec3{x, y, 0.0}
 }
 
+// RandomUnitVector returns a direction sampled uniformly over the unit
+// sphere (uniform solid angle), via Archimedes' hat-box theorem: z uniform
+// in [-1,1] and azimuth uniform in [0,2*pi) already gives uniform surface
+// area, with no separate weighting by sin(phi) needed.
 func (this *RandExt) RandomUnitVector() Vec3 {
-	theta := this.Between(0, 2*math.Pi)
-	phi := this.Between(0, math.Pi)
-	sinTheta := math.Sin(theta)
-	cosTheta := math.Cos(theta)
-	sinPhi := math.Sin(phi)
-	cosPhi := math.Cos(phi)
-	x := sinPhi * cosTheta
-	y := sinPhi * sinTheta
-	z := cosPhi
+	z := this.Between(-1, 1)
+	phi := this.Between(0, 2*math.Pi)
+	r := math.Sqrt(1 - z*z)
+	x := r * math.Cos(phi)
+	y := r * math.Sin(phi)
 	return Vec3{x, y, z}
 }
 
