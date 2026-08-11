@@ -7,13 +7,17 @@ type Aabb struct {
 }
 
 func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
+	// tMax < tMin (strict) rejects only a genuinely empty overlap; a
+	// degenerate, zero-thickness slab (e.g. an axis-aligned triangle's
+	// bounding box) makes tMax == tMin for the ray's single crossing point,
+	// which must still count as a hit, not be rejected.
 	x1 := (self.Min.X - ray.Origin.X) / ray.Direction.X
 	x2 := (self.Max.X - ray.Origin.X) / ray.Direction.X
 	xMin := Min(x1, x2)
 	xMax := Max(x1, x2)
 	tMin = Max(xMin, tMin)
 	tMax = Min(xMax, tMax)
-	if tMax <= tMin {
+	if tMax < tMin {
 		return false
 	}
 	y1 := (self.Min.Y - ray.Origin.Y) / ray.Direction.Y
@@ -22,7 +26,7 @@ func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	yMax := Max(y1, y2)
 	tMin = Max(yMin, tMin)
 	tMax = Min(yMax, tMax)
-	if tMax <= tMin {
+	if tMax < tMin {
 		return false
 	}
 	z1 := (self.Min.Z - ray.Origin.Z) / ray.Direction.Z
@@ -31,7 +35,7 @@ func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	zMax := Max(z1, z2)
 	tMin = Max(zMin, tMin)
 	tMax = Min(zMax, tMax)
-	if tMax <= tMin {
+	if tMax < tMin {
 		return false
 	}
 	return true
