@@ -124,6 +124,15 @@ func main() {
 		aspectRatio = 1.0
 		imageWidth = 500
 		bgColor = MakeVec3(0.0, 0.0, 0.0)
+	} else if *sceneID == 6 {
+		world, lights = sponzaScene()
+		lookFrom = MakePoint3(-15, 3, 0)
+		lookAt = MakePoint3(15, 3, 0)
+		vfov = 60.0
+		aperture = 0.0
+		aspectRatio = 16.0 / 9.0
+		imageWidth = 800
+		bgColor = MakeVec3(0.7, 0.8, 1.0)
 	} else {
 		fmt.Println("unknown sceneID")
 		os.Exit(1)
@@ -411,6 +420,17 @@ func cornellBox() (world, lights Hittable) {
 	lights = MakeHittableList(
 		MakeRectXZ(213, 227, 343, 332, 554, nil),
 	)
+	return
+}
+
+func sponzaScene() (world, lights Hittable) {
+	material := MakeLambertianSolidColor(MakeVec3(0.73, 0.73, 0.73))
+	mesh, err := LoadObj("./models/sponza/sponza.obj", material, rng)
+	if err != nil {
+		log.Fatal(err)
+	}
+	world = mesh
+	lights = MakeSkyLight()
 	return
 }
 
