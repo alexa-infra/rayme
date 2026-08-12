@@ -9,17 +9,20 @@ type MeshBuilder struct {
 	indexArr     []int
 	posArr       []Point3
 	normalArr    []Vec3
+	uvArr        []Vec2
 	vertexPosArr []int
 	vertexNrmArr []int
+	vertexUvArr  []int
 	lastIndex    int
 	faceCount    int
-	vertexCache  map[[2]int]int
+	vertexCache  map[[3]int]int
 }
 
 type Triangle struct {
-	v0, v1, v2 Point3
-	n0, n1, n2 Vec3
-	material   Material
+	v0, v1, v2    Point3
+	n0, n1, n2    Vec3
+	uv0, uv1, uv2 Vec2
+	material      Material
 }
 
 func MakeMeshBuilder() *MeshBuilder {
@@ -27,9 +30,11 @@ func MakeMeshBuilder() *MeshBuilder {
 		indexArr:     []int{},
 		posArr:       []Point3{},
 		normalArr:    []Vec3{},
+		uvArr:        []Vec2{},
 		vertexPosArr: []int{},
 		vertexNrmArr: []int{},
-		vertexCache:  map[[2]int]int{},
+		vertexUvArr:  []int{},
+		vertexCache:  map[[3]int]int{},
 	}
 }
 
@@ -45,6 +50,13 @@ func (this *MeshBuilder) AddNormal(n Vec3) int {
 	return idx
 }
 
+// AddTexCoord appends a texture coordinate from a vt line.
+func (this *MeshBuilder) AddTexCoord(uv Vec2) int {
+	idx := len(this.uvArr)
+	this.uvArr = append(this.uvArr, uv)
+	return idx
+}
+
 func (this *MeshBuilder) BeginPolygon() {
 	this.lastIndex = len(this.indexArr)
 	this.indexArr = append(this.indexArr, 0)
@@ -52,16 +64,17 @@ func (this *MeshBuilder) BeginPolygon() {
 
 // AddVertex appends a vertex to the current polygon, identified by a
 // position index from AddPosition and, optionally, a normal index from
-// AddNormal. Pass normal = -1 when the mesh has no per-vertex normal for
-// this vertex; GetTriMesh then falls back to the triangle's flat face
-// normal for it.
-func (this *MeshBuilder) AddVertex(pos, normal int) {
-	key := [2]int{pos, normal}
+// AddNormal and a texcoord index from AddTexCoord. Pass normal/uv = -1 when
+// the mesh has no per-vertex normal/texcoord for this vertex; GetTriMesh
+// then falls back to the triangle's flat face normal, or (0,0), for it.
+func (this *MeshBuilder) AddVertex(pos, normal, uv int) {
+	key := [3]int{pos, normal, uv}
 	idx, ok := this.vertexCache[key]
 	if !ok {
 		idx = len(this.vertexPosArr)
 		this.vertexPosArr = append(this.vertexPosArr, pos)
 		this.vertexNrmArr = append(this.vertexNrmArr, normal)
+		this.vertexUvArr = append(this.vertexUvArr, uv)
 		this.vertexCache[key] = idx
 	}
 	this.indexArr = append(this.indexArr, idx)
@@ -75,6 +88,26 @@ func (this *MeshBuilder) EndPolygon() {
 	} else {
 		this.faceCount++
 	}
+}
+
+// HasFaces reports whether any polygon has been added since construction or
+// the last ResetFaces call.
+func (this *MeshBuilder) HasFaces() bool {
+	return this.faceCount > 0
+}
+
+// ResetFaces discards the accumulated polygons (but keeps the shared
+// position and normal arrays), so the builder can start accumulating a new
+// mesh segment from the same vertex pool. Used by LoadObj to split a single
+// .obj file into one mesh per usemtl segment.
+func (this *MeshBuilder) ResetFaces() {
+	this.indexArr = []int{}
+	this.vertexPosArr = []int{}
+	this.vertexNrmArr = []int{}
+	this.vertexUvArr = []int{}
+	this.vertexCache = map[[3]int]int{}
+	this.lastIndex = 0
+	this.faceCount = 0
 }
 
 func (this *MeshBuilder) GetTriMesh(material Material, rng *RandExt) Hittable {
@@ -94,7 +127,10 @@ func (this *MeshBuilder) GetTriMesh(material Material, rng *RandExt) Hittable {
 			n0 := this.vertexNormal(v0, faceNormal)
 			n1 := this.vertexNormal(v1, faceNormal)
 			n2 := this.vertexNormal(v2, faceNormal)
-			faces = append(faces, &Triangle{p0, p1, p2, n0, n1, n2, material})
+			uv0 := this.vertexUv(v0)
+			uv1 := this.vertexUv(v1)
+			uv2 := this.vertexUv(v2)
+			faces = append(faces, &Triangle{p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, material})
 			v1 = v2
 		}
 		i += count
@@ -110,6 +146,16 @@ func (this *MeshBuilder) vertexNormal(vertex int, faceNormal Vec3) Vec3 {
 		return faceNormal
 	}
 	return this.normalArr[idx]
+}
+
+// vertexUv returns the mesh vertex's stored texcoord, or (0,0) if it has
+// none (i.e. the source data had no per-vertex texcoord for it).
+func (this *MeshBuilder) vertexUv(vertex int) Vec2 {
+	idx := this.vertexUvArr[vertex]
+	if idx < 0 {
+		return Vec2{}
+	}
+	return this.uvArr[idx]
 }
 
 func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
@@ -141,9 +187,20 @@ func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 	// smooth (Phong) shading when the source mesh supplied normals, and
 	// reproduces the flat face normal when it didn't (n0 == n1 == n2).
 	w := 1 - u - v
+	uv := this.uv0.Mul(w).Add(this.uv1.Mul(u)).Add(this.uv2.Mul(v))
+	if this.material.Alpha(uv.X, uv.Y) < alphaCutoff {
+		// Cutout region of the texture (e.g. transparent background around a
+		// feather sprite): treat the triangle as if it weren't there, so the
+		// ray keeps going and can hit whatever's behind it.
+		return false, nil
+	}
 	normal := this.n0.Mul(w).Add(this.n1.Mul(u)).Add(this.n2.Mul(v)).Normalize()
-	return true, MakeHitRecord(r, t, r.At(t), normal, this.material, 0, 0)
+	return true, MakeHitRecord(r, t, r.At(t), normal, this.material, uv.X, uv.Y)
 }
+
+// alphaCutoff is the opacity threshold below which Triangle.hit discards the
+// hit for cutout (alpha-tested) textures, rather than blending.
+const alphaCutoff = 0.5
 
 func (this *Triangle) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	builder := MakeAabbBuilder()
@@ -177,10 +234,10 @@ func MakeCubeMesh(material Material, rng *RandExt) Hittable {
 	meshBuilder.AddPosition(origin.Move(y).Move(z))
 	addQuad := func(v0, v1, v2, v3 int) {
 		meshBuilder.BeginPolygon()
-		meshBuilder.AddVertex(v0, -1)
-		meshBuilder.AddVertex(v1, -1)
-		meshBuilder.AddVertex(v2, -1)
-		meshBuilder.AddVertex(v3, -1)
+		meshBuilder.AddVertex(v0, -1, -1)
+		meshBuilder.AddVertex(v1, -1, -1)
+		meshBuilder.AddVertex(v2, -1, -1)
+		meshBuilder.AddVertex(v3, -1, -1)
 		meshBuilder.EndPolygon()
 	}
 	addQuad(0, 1, 2, 3)
@@ -213,10 +270,10 @@ func MakeSphereMesh(material Material, radius float64, numSegments int, rng *Ran
 			nextRow := i*numSegments + j
 			prevRow := nextRow - numSegments
 			meshBuilder.BeginPolygon()
-			meshBuilder.AddVertex(prevRow, -1)
-			meshBuilder.AddVertex(nextRow, -1)
-			meshBuilder.AddVertex(nextRow+1, -1)
-			meshBuilder.AddVertex(prevRow+1, -1)
+			meshBuilder.AddVertex(prevRow, -1, -1)
+			meshBuilder.AddVertex(nextRow, -1, -1)
+			meshBuilder.AddVertex(nextRow+1, -1, -1)
+			meshBuilder.AddVertex(prevRow+1, -1, -1)
 			meshBuilder.EndPolygon()
 		}
 		nextLast := i*numSegments + (numSegments - 1)
@@ -224,37 +281,37 @@ func MakeSphereMesh(material Material, radius float64, numSegments int, rng *Ran
 		prevLast := nextLast - numSegments
 		prevFirst := nextFirst - numSegments
 		meshBuilder.BeginPolygon()
-		meshBuilder.AddVertex(prevLast, -1)
-		meshBuilder.AddVertex(nextLast, -1)
-		meshBuilder.AddVertex(nextFirst, -1)
-		meshBuilder.AddVertex(prevFirst, -1)
+		meshBuilder.AddVertex(prevLast, -1, -1)
+		meshBuilder.AddVertex(nextLast, -1, -1)
+		meshBuilder.AddVertex(nextFirst, -1, -1)
+		meshBuilder.AddVertex(prevFirst, -1, -1)
 		meshBuilder.EndPolygon()
 	}
 	for i := 0; i < numSegments-1; i++ {
 		meshBuilder.BeginPolygon()
-		meshBuilder.AddVertex(i, -1)
-		meshBuilder.AddVertex(i+1, -1)
-		meshBuilder.AddVertex(top, -1)
+		meshBuilder.AddVertex(i, -1, -1)
+		meshBuilder.AddVertex(i+1, -1, -1)
+		meshBuilder.AddVertex(top, -1, -1)
 		meshBuilder.EndPolygon()
 	}
 	meshBuilder.BeginPolygon()
-	meshBuilder.AddVertex(numSegments-1, -1)
-	meshBuilder.AddVertex(0, -1)
-	meshBuilder.AddVertex(top, -1)
+	meshBuilder.AddVertex(numSegments-1, -1, -1)
+	meshBuilder.AddVertex(0, -1, -1)
+	meshBuilder.AddVertex(top, -1, -1)
 	meshBuilder.EndPolygon()
 
 	lastRow := (numSegments - 3) * numSegments
 	for i := 0; i < numSegments-1; i++ {
 		meshBuilder.BeginPolygon()
-		meshBuilder.AddVertex(lastRow+i, -1)
-		meshBuilder.AddVertex(lastRow+i+1, -1)
-		meshBuilder.AddVertex(bottom, -1)
+		meshBuilder.AddVertex(lastRow+i, -1, -1)
+		meshBuilder.AddVertex(lastRow+i+1, -1, -1)
+		meshBuilder.AddVertex(bottom, -1, -1)
 		meshBuilder.EndPolygon()
 	}
 	meshBuilder.BeginPolygon()
-	meshBuilder.AddVertex(lastRow+(numSegments-1), -1)
-	meshBuilder.AddVertex(lastRow, -1)
-	meshBuilder.AddVertex(bottom, -1)
+	meshBuilder.AddVertex(lastRow+(numSegments-1), -1, -1)
+	meshBuilder.AddVertex(lastRow, -1, -1)
+	meshBuilder.AddVertex(bottom, -1, -1)
 	meshBuilder.EndPolygon()
 
 	return meshBuilder.GetTriMesh(material, rng)

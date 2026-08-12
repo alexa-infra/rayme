@@ -37,6 +37,7 @@ const (
 var (
 	sceneID            = flag.Int("scene", 0, "Scene ID")
 	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel (upper bound, when -adaptive is set)")
+	imageWidthVar      = flag.Int("imagewidth", 0, "Image width in pixels, overriding the scene's default")
 	numWorkers         = flag.Int("workers", 4, "Number of workers")
 	tonemapVar         = flag.String("tonemap", "aces", "Tone mapping operator: \"aces\", \"reinhard\", or \"none\"")
 	debugPixel         = flag.String("debug-pixel", "", "trace every sample's bounce path for one pixel, e.g. \"120,340\" (coordinates as in output.png, origin top-left)")
@@ -133,12 +134,24 @@ func main() {
 		aspectRatio = 16.0 / 9.0
 		imageWidth = 800
 		bgColor = MakeVec3(0.7, 0.8, 1.0)
+	} else if *sceneID == 7 {
+		world, lights = valkyrieScene()
+		lookFrom = MakePoint3(-1, 8.5, 32)
+		lookAt = MakePoint3(-1, 8.5, -0.35)
+		vfov = 45.0
+		aperture = 0.0
+		aspectRatio = 16.0 / 9.0
+		imageWidth = 600
+		bgColor = MakeVec3(0.7, 0.8, 1.0)
 	} else {
 		fmt.Println("unknown sceneID")
 		os.Exit(1)
 	}
 	if *samplesPerPixelVar > 0 {
 		samplesPerPixel = *samplesPerPixelVar
+	}
+	if *imageWidthVar > 0 {
+		imageWidth = *imageWidthVar
 	}
 	camera := MakeCamera(lookFrom, lookAt, MakeVec3(0, 1, 0), vfov, aspectRatio, aperture, distToFocus, 0.0, 1.0)
 
@@ -423,9 +436,77 @@ func cornellBox() (world, lights Hittable) {
 	return
 }
 
+// objMaterial builds a Lambertian for one .mtl entry: its diffuse (Kd)
+// color, textured with map_Kd when the .mtl lists one (textureFile is the
+// on-disk filename relative to dir, resolved separately since it can differ
+// from the .mtl entry in case). Every other .mtl property is ignored.
+func objMaterial(dir string, kd Vec3, textureFile string) Material {
+	if textureFile == "" {
+		return MakeLambertianSolidColor(kd)
+	}
+	tex, err := MakeImageTexture(dir + textureFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return MakeLambertianTexture(tex)
+}
+
+// sponzaMaterial builds a Lambertian for one sponza.mtl entry; see
+// objMaterial.
+func sponzaMaterial(kd Vec3, textureFile string) Material {
+	return objMaterial("./models/sponza/", kd, textureFile)
+}
+
+// sponzaMaterials is a static stand-in for parsing sponza.mtl: it hardcodes
+// each material's Kd color and map_Kd texture (when present) rather than
+// reading the file.
+func sponzaMaterials() map[string]Material {
+	return map[string]Material{
+		"sp_00_luk_mali":   sponzaMaterial(MakeVec3(0.745098, 0.709804, 0.674510), "sp_luk.JPG"),
+		"sp_svod_kapitel":  sponzaMaterial(MakeVec3(0.713726, 0.705882, 0.658824), "00_skap.JPG"),
+		"sp_01_stub_baza_": sponzaMaterial(MakeVec3(0.784314, 0.784314, 0.784314), ""),
+		"sp_01_stub_kut":   sponzaMaterial(MakeVec3(0.737255, 0.709804, 0.670588), "01_STUB.JPG"),
+		"sp_00_stup":       sponzaMaterial(MakeVec3(0.737255, 0.709804, 0.670588), "01_STUB.JPG"),
+		"sp_01_stub_baza":  sponzaMaterial(MakeVec3(0.800000, 0.784314, 0.749020), "01_S_ba.JPG"),
+		"sp_00_luk_mal1":   sponzaMaterial(MakeVec3(0.745098, 0.709804, 0.674510), "01_St_kp.JPG"),
+		"sp_01_stub":       sponzaMaterial(MakeVec3(0.737255, 0.709804, 0.670588), "01_STUB.JPG"),
+		"sp_01_stup":       sponzaMaterial(MakeVec3(0.827451, 0.800000, 0.768628), "x01_st.JPG"),
+		"sp_vijenac":       sponzaMaterial(MakeVec3(0.713726, 0.705882, 0.658824), "00_skap.JPG"),
+		"sp_00_svod":       sponzaMaterial(MakeVec3(0.941177, 0.866667, 0.737255), "KAMEN-stup.JPG"),
+		"sp_02_reljef":     sponzaMaterial(MakeVec3(0.529412, 0.498039, 0.490196), "reljef.JPG"),
+		"sp_01_luk_a":      sponzaMaterial(MakeVec3(0.745098, 0.709804, 0.674510), "sp_luk.JPG"),
+		"sp_zid_vani":      sponzaMaterial(MakeVec3(0.627451, 0.572549, 0.560784), "KAMEN.JPG"),
+		"sp_01_stup_baza":  sponzaMaterial(MakeVec3(0.800000, 0.784314, 0.749020), "01_S_ba.JPG"),
+		"sp_00_zid":        sponzaMaterial(MakeVec3(0.627451, 0.572549, 0.560784), "KAMEN.JPG"),
+		"sp_00_prozor":     sponzaMaterial(MakeVec3(1.000000, 1.000000, 1.000000), "prozor1.JPG"),
+		"sp_00_vrata_krug": sponzaMaterial(MakeVec3(0.784314, 0.784314, 0.784314), "vrata_kr.JPG"),
+		"sp_00_pod":        sponzaMaterial(MakeVec3(0.627451, 0.572549, 0.560784), "KAMEN.JPG"),
+		"sp_00_vrata_kock": sponzaMaterial(MakeVec3(0.784314, 0.784314, 0.784314), "vrata_ko.JPG"),
+	}
+}
+
 func sponzaScene() (world, lights Hittable) {
-	material := MakeLambertianSolidColor(MakeVec3(0.73, 0.73, 0.73))
-	mesh, err := LoadObj("./models/sponza/sponza.obj", material, rng)
+	mesh, err := LoadObj("./models/sponza/sponza.obj", sponzaMaterials(), rng)
+	if err != nil {
+		log.Fatal(err)
+	}
+	world = mesh
+	lights = MakeSkyLight()
+	return
+}
+
+// valkyrieMaterials is a static stand-in for parsing valkyrie_hr-fire.mtl:
+// it hardcodes each material's Kd color and map_Kd texture (mat0 only;
+// mat1 has none) rather than reading the file.
+func valkyrieMaterials() map[string]Material {
+	return map[string]Material{
+		"mat0": objMaterial("./models/valkyrie_hr/", MakeVec3(0.9, 0.9, 0.9), "valkyrie_hr-fire.png"),
+		"mat1": objMaterial("./models/valkyrie_hr/", MakeVec3(0.9, 0.9, 0.9), ""),
+	}
+}
+
+func valkyrieScene() (world, lights Hittable) {
+	mesh, err := LoadObj("./models/valkyrie_hr/valkyrie_hr-fire.obj", valkyrieMaterials(), rng)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -24,6 +24,12 @@ type Material interface {
 	// sampling the light rather than the material's own Scatter. Specular
 	// materials (which are never explicitly light-sampled) return zero.
 	BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3
+	// Alpha returns the material's opacity at a uv coordinate, in [0,1].
+	// Triangle.hit alpha-tests against this to cut out fully transparent
+	// texture regions (e.g. a feather sprite's background) so rays pass
+	// through them instead of hitting an opaque surface. Materials with no
+	// notion of transparency return 1.0.
+	Alpha(u, v float64) float64
 }
 
 type materialNoPdf struct{}
@@ -34,6 +40,10 @@ func (this *materialNoPdf) ScatteringPDF(r Ray, rec *HitRecord, scattered Ray) f
 
 func (this *materialNoPdf) BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3 {
 	return noColor
+}
+
+func (this *materialNoPdf) Alpha(u, v float64) float64 {
+	return 1.0
 }
 
 type Lambertian struct {
@@ -77,6 +87,13 @@ func (this *Lambertian) BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3 {
 
 func (this *Lambertian) Emitted(u, v float64, p Point3) Vec3 {
 	return noColor
+}
+
+func (this *Lambertian) Alpha(u, v float64) float64 {
+	if at, ok := this.albedo.(AlphaTexture); ok {
+		return at.GetAlpha(u, v)
+	}
+	return 1.0
 }
 
 func reflect(v, n Vec3) Vec3 {
@@ -226,6 +243,10 @@ func (this *Glossy) BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3 {
 
 func (this *Glossy) Emitted(u, v float64, p Point3) Vec3 {
 	return noColor
+}
+
+func (this *Glossy) Alpha(u, v float64) float64 {
+	return 1.0
 }
 
 func refract(uv Vec3, n Vec3, angleFrac float64) Vec3 {
