@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,6 +45,7 @@ var (
 	adaptive           = flag.Bool("adaptive", true, "stop sampling a pixel early once its running variance converges, instead of always taking -samples samples")
 	adaptiveMinSamples = flag.Int("adaptive-min-samples", 8, "samples taken before adaptive sampling is allowed to stop a pixel early")
 	adaptiveThreshold  = flag.Float64("adaptive-threshold", 0.05, "stop sampling once the estimated relative standard error of the pixel's mean luminance drops below this")
+	cpuProfile         = flag.String("cpuprofile", "", "write a CPU profile to this file (read it with `go tool pprof`)")
 	lookFrom           Point3
 	lookAt             Point3
 	vfov                        = 20.0
@@ -60,6 +62,17 @@ var (
 func main() {
 	flag.Parse()
 	rng = MakeRandExt(seed)
+
+	if *cpuProfile != "" {
+		f, err := os.Create(*cpuProfile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := pprof.StartCPUProfile(f); err != nil {
+			log.Fatal(err)
+		}
+		defer pprof.StopCPUProfile()
+	}
 
 	var tonemap func(Vec3) Vec3
 	switch *tonemapVar {
