@@ -413,7 +413,7 @@ func (this *RectXY) boundingBox(t0, t1 float64) (bool, *Aabb) {
 }
 
 func (this *RectXY) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
-	t := (this.k - ray.Origin.Z) / ray.Direction.Z
+	t := (this.k - ray.Origin.Z) * ray.InvDirection.Z
 	if t < tMin || t > tMax {
 		return false, nil
 	}
@@ -463,7 +463,7 @@ func (this *RectXZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 }
 
 func (this *RectXZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
-	t := (this.k - ray.Origin.Y) / ray.Direction.Y
+	t := (this.k - ray.Origin.Y) * ray.InvDirection.Y
 	if t < tMin || t > tMax {
 		return false, nil
 	}
@@ -513,7 +513,7 @@ func (this *RectYZ) boundingBox(t0, t1 float64) (bool, *Aabb) {
 }
 
 func (this *RectYZ) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
-	t := (this.k - ray.Origin.X) / ray.Direction.X
+	t := (this.k - ray.Origin.X) * ray.InvDirection.X
 	if t < tMin || t > tMax {
 		return false, nil
 	}

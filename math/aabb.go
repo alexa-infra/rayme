@@ -11,8 +11,10 @@ func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	// degenerate, zero-thickness slab (e.g. an axis-aligned triangle's
 	// bounding box) makes tMax == tMin for the ray's single crossing point,
 	// which must still count as a hit, not be rejected.
-	x1 := (self.Min.X - ray.Origin.X) / ray.Direction.X
-	x2 := (self.Max.X - ray.Origin.X) / ray.Direction.X
+
+	// Here optimize division (min-origin)/direction by caching 1/direction in the ray.
+	x1 := (self.Min.X - ray.Origin.X) * ray.InvDirection.X
+	x2 := (self.Max.X - ray.Origin.X) * ray.InvDirection.X
 	xMin := Min(x1, x2)
 	xMax := Max(x1, x2)
 	tMin = Max(xMin, tMin)
@@ -20,8 +22,8 @@ func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	if tMax < tMin {
 		return false
 	}
-	y1 := (self.Min.Y - ray.Origin.Y) / ray.Direction.Y
-	y2 := (self.Max.Y - ray.Origin.Y) / ray.Direction.Y
+	y1 := (self.Min.Y - ray.Origin.Y) * ray.InvDirection.Y
+	y2 := (self.Max.Y - ray.Origin.Y) * ray.InvDirection.Y
 	yMin := Min(y1, y2)
 	yMax := Max(y1, y2)
 	tMin = Max(yMin, tMin)
@@ -29,8 +31,8 @@ func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	if tMax < tMin {
 		return false
 	}
-	z1 := (self.Min.Z - ray.Origin.Z) / ray.Direction.Z
-	z2 := (self.Max.Z - ray.Origin.Z) / ray.Direction.Z
+	z1 := (self.Min.Z - ray.Origin.Z) * ray.InvDirection.Z
+	z2 := (self.Max.Z - ray.Origin.Z) * ray.InvDirection.Z
 	zMin := Min(z1, z2)
 	zMax := Max(z1, z2)
 	tMin = Max(zMin, tMin)
