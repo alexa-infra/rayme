@@ -43,6 +43,16 @@ func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	return true
 }
 
+// SurfaceArea is the proxy SAH uses for "probability a random ray crossing
+// the parent box also crosses this one" (Cauchy's formula: for uniformly
+// distributed directions that probability is proportional to surface area).
+func (self *Aabb) SurfaceArea() float64 {
+	dx := self.Max.X - self.Min.X
+	dy := self.Max.Y - self.Min.Y
+	dz := self.Max.Z - self.Min.Z
+	return 2 * (dx*dy + dy*dz + dz*dx)
+}
+
 func SurroundingBox(box0, box1 *Aabb) *Aabb {
 	small := MakePoint3(Min(box0.Min.X, box1.Min.X), Min(box0.Min.Y, box1.Min.Y), Min(box0.Min.Z, box1.Min.Z))
 	big := MakePoint3(Max(box0.Max.X, box1.Max.X), Max(box0.Max.Y, box1.Max.Y), Max(box0.Max.Z, box1.Max.Z))

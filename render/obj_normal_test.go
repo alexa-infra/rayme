@@ -39,7 +39,7 @@ f 1//1 2//2 3//3
 		t.Fatalf("expected 1 mesh, got %d", len(list.Objects))
 	}
 	bvh := list.Objects[0].(*Bvh)
-	tri := bvh.children[0].(*Triangle)
+	tri := bvh.objects[0].(*Triangle)
 
 	// hit near v0 (-1,0,0), shooting from the side the vertex normals face
 	// (+z) so MakeHitRecord doesn't flip the normal: it should be close to vn1.
@@ -95,7 +95,7 @@ f 1/1 2/2 3/3
 		t.Fatalf("expected 1 mesh, got %d", len(list.Objects))
 	}
 	bvh := list.Objects[0].(*Bvh)
-	tri := bvh.children[0].(*Triangle)
+	tri := bvh.objects[0].(*Triangle)
 
 	// hit near v0 (-1,0,0): uv should be close to vt1 (0,0).
 	r := MakeRayFromDirection(MakePoint3(-0.99, 0.005, 5), MakeVec3(0, 0, -1), 0)

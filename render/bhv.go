@@ -2,13 +2,23 @@ package render
 
 import (
 	. "github.com/alexa-infra/rayme/math"
-	"sort"
+)
+
+const (
+	bvhNumBuckets = 32
+	// Relative units, only their ratio matters. Primitives here (spheres,
+	// triangles) are cheap to intersect, so cost one traversal step the same
+	// as one intersection test.
+	bvhTraversalCost  = 1.0
+	bvhIntersectCost  = 1.0
+	bvhMaxLeafObjects = 4
 )
 
 type Bvh struct {
-	// children holds left at [0], right at [1]. hit indexes into this pair
-	// rather than branching on left/right by name, so the near/far traversal
-	// order below is a single array lookup instead of duplicated code.
+	// objects holds a leaf's primitives, tested linearly; nil for an
+	// internal node. children holds left at [0], right at [1] for an
+	// internal node; zero value for a leaf.
+	objects  []Hittable
 	children [2]Hittable
 	box      *Aabb
 	axis     int
@@ -18,6 +28,17 @@ type Bvh struct {
 func (this *Bvh) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	if !this.box.Hit(ray, tMin, tMax) {
 		return false, nil
+	}
+	if this.objects != nil {
+		var closest *HitRecord
+		for _, obj := range this.objects {
+			hit, rec := obj.hit(ray, tMin, tMax)
+			if hit {
+				closest = rec
+				tMax = rec.t
+			}
+		}
+		return closest != nil, closest
 	}
 	var dirAlongAxis float64
 	switch this.axis {
@@ -51,44 +72,225 @@ func (this *Bvh) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	return true, this.box
 }
 
-func MakeBvh(objects []Hittable, t0, t1 float64, rng *RandExt) *Bvh {
+// bvhPrim caches a primitive's box and centroid for the duration of the
+// build so SAH binning doesn't recompute boundingBox() repeatedly.
+type bvhPrim struct {
+	obj      Hittable
+	box      *Aabb
+	centroid Point3
+}
+
+func centroidComponent(p Point3, axis int) float64 {
+	switch axis {
+	case 0:
+		return p.X
+	case 1:
+		return p.Y
+	default:
+		return p.Z
+	}
+}
+
+func MakeBvh(objects []Hittable, t0, t1 float64, _ *RandExt) *Bvh {
 	if len(objects) == 0 {
 		return nil
 	}
-	if len(objects) == 1 {
-		first := objects[0]
-		_, box := first.boundingBox(t0, t1)
-		return &Bvh{[2]Hittable{first, first}, box, 0, hittableNoPdf{}}
+	prims := make([]bvhPrim, len(objects))
+	for i, obj := range objects {
+		_, box := obj.boundingBox(t0, t1)
+		centroid := MakePoint3(
+			(box.Min.X+box.Max.X)*0.5,
+			(box.Min.Y+box.Max.Y)*0.5,
+			(box.Min.Z+box.Max.Z)*0.5,
+		)
+		prims[i] = bvhPrim{obj, box, centroid}
 	}
-	axis := rng.Intn(3)
-	if axis == 0 {
-		sort.Slice(objects, func(i, j int) bool {
-			_, box1 := objects[i].boundingBox(t0, t1)
-			_, box2 := objects[j].boundingBox(t0, t1)
-			return box1.Min.X < box2.Min.X
-		})
-	} else if axis == 1 {
-		sort.Slice(objects, func(i, j int) bool {
-			_, box1 := objects[i].boundingBox(t0, t1)
-			_, box2 := objects[j].boundingBox(t0, t1)
-			return box1.Min.Y < box2.Min.Y
-		})
-	} else {
-		sort.Slice(objects, func(i, j int) bool {
-			_, box1 := objects[i].boundingBox(t0, t1)
-			_, box2 := objects[j].boundingBox(t0, t1)
-			return box1.Min.Z < box2.Min.Z
-		})
-	}
-	mid := len(objects) / 2
-	left := MakeBvh(objects[:mid], t0, t1, rng)
-	right := MakeBvh(objects[mid:], t0, t1, rng)
-	_, box1 := left.boundingBox(t0, t1)
-	_, box2 := right.boundingBox(t0, t1)
-	box := SurroundingBox(box1, box2)
-	return &Bvh{[2]Hittable{left, right}, box, axis, hittableNoPdf{}}
+	return buildBvhNode(prims)
 }
 
 func MakeBvhFromList(list *HittableList, t0, t1 float64, r *RandExt) *Bvh {
 	return MakeBvh(list.Objects, t0, t1, r)
+}
+
+func makeBvhLeaf(prims []bvhPrim, box *Aabb) *Bvh {
+	objects := make([]Hittable, len(prims))
+	for i, p := range prims {
+		objects[i] = p.obj
+	}
+	return &Bvh{objects, [2]Hittable{}, box, 0, hittableNoPdf{}}
+}
+
+func buildBvhNode(prims []bvhPrim) *Bvh {
+	nodeBox := prims[0].box
+	centroidMin := prims[0].centroid
+	centroidMax := prims[0].centroid
+	for _, p := range prims[1:] {
+		nodeBox = SurroundingBox(nodeBox, p.box)
+		centroidMin = MakePoint3(
+			Min(centroidMin.X, p.centroid.X),
+			Min(centroidMin.Y, p.centroid.Y),
+			Min(centroidMin.Z, p.centroid.Z),
+		)
+		centroidMax = MakePoint3(
+			Max(centroidMax.X, p.centroid.X),
+			Max(centroidMax.Y, p.centroid.Y),
+			Max(centroidMax.Z, p.centroid.Z),
+		)
+	}
+
+	if len(prims) == 1 {
+		return makeBvhLeaf(prims, nodeBox)
+	}
+
+	axis, split, ok := chooseSahSplit(prims, nodeBox, centroidMin, centroidMax)
+	if !ok {
+		if len(prims) <= bvhMaxLeafObjects {
+			return makeBvhLeaf(prims, nodeBox)
+		}
+		// Every axis has zero centroid extent (e.g. coincident bounding
+		// boxes): SAH has no signal to split on, but the leaf still needs
+		// to be bounded in size, so fall back to an arbitrary even split.
+		mid := len(prims) / 2
+		left := buildBvhNode(prims[:mid])
+		right := buildBvhNode(prims[mid:])
+		box := SurroundingBox(left.box, right.box)
+		return &Bvh{nil, [2]Hittable{left, right}, box, 0, hittableNoPdf{}}
+	}
+
+	mid := partitionPrims(prims, axis, centroidMin, centroidMax, split)
+	left := buildBvhNode(prims[:mid])
+	right := buildBvhNode(prims[mid:])
+	box := SurroundingBox(left.box, right.box)
+	return &Bvh{nil, [2]Hittable{left, right}, box, axis, hittableNoPdf{}}
+}
+
+type bvhBucket struct {
+	count int
+	box   *Aabb
+}
+
+// chooseSahSplit bins each axis into bvhNumBuckets buckets by centroid,
+// then evaluates the SAH cost of splitting at each bucket boundary using
+// the surrounding-box surface area of everything to either side (Cauchy's
+// formula: crossing probability is proportional to surface area). It
+// returns the cheapest (axis, bucket) split found, or ok=false if making
+// this node a leaf is cheaper than any split.
+func chooseSahSplit(prims []bvhPrim, nodeBox *Aabb, centroidMin, centroidMax Point3) (bestAxis, bestSplit int, ok bool) {
+	nodeSA := nodeBox.SurfaceArea()
+	leafCost := bvhIntersectCost * float64(len(prims))
+	bestAxis = -1
+	bestCost := 0.0
+
+	for axis := 0; axis < 3; axis++ {
+		cMin := centroidComponent(centroidMin, axis)
+		cMax := centroidComponent(centroidMax, axis)
+		extent := cMax - cMin
+		if extent <= 0 {
+			continue
+		}
+
+		var buckets [bvhNumBuckets]bvhBucket
+		for _, p := range prims {
+			b := int(bvhNumBuckets * (centroidComponent(p.centroid, axis) - cMin) / extent)
+			if b >= bvhNumBuckets {
+				b = bvhNumBuckets - 1
+			}
+			buckets[b].count++
+			if buckets[b].box == nil {
+				buckets[b].box = p.box
+			} else {
+				buckets[b].box = SurroundingBox(buckets[b].box, p.box)
+			}
+		}
+
+		numSplits := bvhNumBuckets - 1
+		leftBox := make([]*Aabb, numSplits)
+		leftCount := make([]int, numSplits)
+		rightBox := make([]*Aabb, numSplits)
+		rightCount := make([]int, numSplits)
+
+		var box *Aabb
+		count := 0
+		for i := 0; i < numSplits; i++ {
+			if buckets[i].count > 0 {
+				count += buckets[i].count
+				if box == nil {
+					box = buckets[i].box
+				} else {
+					box = SurroundingBox(box, buckets[i].box)
+				}
+			}
+			leftBox[i] = box
+			leftCount[i] = count
+		}
+
+		box = nil
+		count = 0
+		for i := bvhNumBuckets - 1; i >= 1; i-- {
+			if buckets[i].count > 0 {
+				count += buckets[i].count
+				if box == nil {
+					box = buckets[i].box
+				} else {
+					box = SurroundingBox(box, buckets[i].box)
+				}
+			}
+			rightBox[i-1] = box
+			rightCount[i-1] = count
+		}
+
+		for i := 0; i < numSplits; i++ {
+			if leftCount[i] == 0 || rightCount[i] == 0 {
+				continue
+			}
+			cost := bvhTraversalCost + bvhIntersectCost*
+				(leftBox[i].SurfaceArea()*float64(leftCount[i])+rightBox[i].SurfaceArea()*float64(rightCount[i]))/nodeSA
+			if bestAxis < 0 || cost < bestCost {
+				bestCost = cost
+				bestAxis = axis
+				bestSplit = i
+			}
+		}
+	}
+
+	if bestAxis < 0 {
+		return 0, 0, false
+	}
+	if len(prims) <= bvhMaxLeafObjects && bestCost >= leafCost {
+		return 0, 0, false
+	}
+	return bestAxis, bestSplit, true
+}
+
+// partitionPrims reorders prims in place so every primitive whose bucket
+// (by the same binning chooseSahSplit used) is <= splitBucket comes first,
+// and returns the boundary index. Since chooseSahSplit only ever returns a
+// split where both sides of that exact bucket boundary are non-empty, the
+// returned index is guaranteed to be strictly between 0 and len(prims).
+func partitionPrims(prims []bvhPrim, axis int, centroidMin, centroidMax Point3, splitBucket int) int {
+	cMin := centroidComponent(centroidMin, axis)
+	cMax := centroidComponent(centroidMax, axis)
+	extent := cMax - cMin
+	bucketOf := func(p bvhPrim) int {
+		b := int(bvhNumBuckets * (centroidComponent(p.centroid, axis) - cMin) / extent)
+		if b >= bvhNumBuckets {
+			b = bvhNumBuckets - 1
+		}
+		return b
+	}
+	i, j := 0, len(prims)-1
+	for i <= j {
+		for i <= j && bucketOf(prims[i]) <= splitBucket {
+			i++
+		}
+		for i <= j && bucketOf(prims[j]) > splitBucket {
+			j--
+		}
+		if i < j {
+			prims[i], prims[j] = prims[j], prims[i]
+			i++
+			j--
+		}
+	}
+	return i
 }
