@@ -200,7 +200,7 @@ func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 
 // alphaCutoff is the opacity threshold below which Triangle.hit discards the
 // hit for cutout (alpha-tested) textures, rather than blending.
-const alphaCutoff = 0.5
+const alphaCutoff = uint8(128)
 
 func (this *Triangle) boundingBox(t0, t1 float64) (bool, *Aabb) {
 	builder := MakeAabbBuilder()
