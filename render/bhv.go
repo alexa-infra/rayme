@@ -20,25 +20,27 @@ type Bvh struct {
 	// internal node; zero value for a leaf.
 	objects  []Hittable
 	children [2]Hittable
-	box      *Aabb
+	box      Aabb
 	axis     int
 	hittableNoPdf
 }
 
-func (this *Bvh) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *Bvh) hit(ray Ray, tMin, tMax float64) (bool, HitRecord) {
 	if !this.box.Hit(ray, tMin, tMax) {
-		return false, nil
+		return false, noHit
 	}
 	if this.objects != nil {
-		var closest *HitRecord
+		found := false
+		var closest HitRecord
 		for _, obj := range this.objects {
 			hit, rec := obj.hit(ray, tMin, tMax)
 			if hit {
+				found = true
 				closest = rec
 				tMax = rec.t
 			}
 		}
-		return closest != nil, closest
+		return found, closest
 	}
 	var dirAlongAxis float64
 	switch this.axis {
@@ -68,7 +70,7 @@ func (this *Bvh) hit(ray Ray, tMin, tMax float64) (bool, *HitRecord) {
 	return hitNear, r1
 }
 
-func (this *Bvh) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *Bvh) boundingBox(t0, t1 float64) (bool, Aabb) {
 	return true, this.box
 }
 
@@ -76,7 +78,7 @@ func (this *Bvh) boundingBox(t0, t1 float64) (bool, *Aabb) {
 // build so SAH binning doesn't recompute boundingBox() repeatedly.
 type bvhPrim struct {
 	obj      Hittable
-	box      *Aabb
+	box      Aabb
 	centroid Point3
 }
 
@@ -112,7 +114,7 @@ func MakeBvhFromList(list *HittableList, t0, t1 float64, r *RandExt) *Bvh {
 	return MakeBvh(list.Objects, t0, t1, r)
 }
 
-func makeBvhLeaf(prims []bvhPrim, box *Aabb) *Bvh {
+func makeBvhLeaf(prims []bvhPrim, box Aabb) *Bvh {
 	objects := make([]Hittable, len(prims))
 	for i, p := range prims {
 		objects[i] = p.obj
@@ -166,7 +168,8 @@ func buildBvhNode(prims []bvhPrim) *Bvh {
 
 type bvhBucket struct {
 	count int
-	box   *Aabb
+	box   Aabb
+	found bool
 }
 
 // chooseSahSplit bins each axis into bvhNumBuckets buckets by centroid,
@@ -175,7 +178,7 @@ type bvhBucket struct {
 // formula: crossing probability is proportional to surface area). It
 // returns the cheapest (axis, bucket) split found, or ok=false if making
 // this node a leaf is cheaper than any split.
-func chooseSahSplit(prims []bvhPrim, nodeBox *Aabb, centroidMin, centroidMax Point3) (bestAxis, bestSplit int, ok bool) {
+func chooseSahSplit(prims []bvhPrim, nodeBox Aabb, centroidMin, centroidMax Point3) (bestAxis, bestSplit int, ok bool) {
 	nodeSA := nodeBox.SurfaceArea()
 	leafCost := bvhIntersectCost * float64(len(prims))
 	bestAxis = -1
@@ -196,7 +199,8 @@ func chooseSahSplit(prims []bvhPrim, nodeBox *Aabb, centroidMin, centroidMax Poi
 				b = bvhNumBuckets - 1
 			}
 			buckets[b].count++
-			if buckets[b].box == nil {
+			if !buckets[b].found {
+				buckets[b].found = true
 				buckets[b].box = p.box
 			} else {
 				buckets[b].box = SurroundingBox(buckets[b].box, p.box)
@@ -204,17 +208,19 @@ func chooseSahSplit(prims []bvhPrim, nodeBox *Aabb, centroidMin, centroidMax Poi
 		}
 
 		numSplits := bvhNumBuckets - 1
-		leftBox := make([]*Aabb, numSplits)
+		leftBox := make([]Aabb, numSplits)
 		leftCount := make([]int, numSplits)
-		rightBox := make([]*Aabb, numSplits)
+		rightBox := make([]Aabb, numSplits)
 		rightCount := make([]int, numSplits)
 
-		var box *Aabb
+		var box Aabb
+		found := false
 		count := 0
 		for i := 0; i < numSplits; i++ {
 			if buckets[i].count > 0 {
 				count += buckets[i].count
-				if box == nil {
+				if !found {
+					found = true
 					box = buckets[i].box
 				} else {
 					box = SurroundingBox(box, buckets[i].box)
@@ -224,12 +230,13 @@ func chooseSahSplit(prims []bvhPrim, nodeBox *Aabb, centroidMin, centroidMax Poi
 			leftCount[i] = count
 		}
 
-		box = nil
+		found = false
 		count = 0
 		for i := bvhNumBuckets - 1; i >= 1; i-- {
 			if buckets[i].count > 0 {
 				count += buckets[i].count
-				if box == nil {
+				if !found {
+					found = true
 					box = buckets[i].box
 				} else {
 					box = SurroundingBox(box, buckets[i].box)

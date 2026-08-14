@@ -11,7 +11,7 @@ import (
 
 // defaultObjMaterial is used for faces preceding the first usemtl directive,
 // or referring to a material name absent from the materials map.
-//var defaultObjMaterial Material = MakeLambertianSolidColor(MakeVec3(0.73, 0.73, 0.73))
+// var defaultObjMaterial Material = MakeLambertianSolidColor(MakeVec3(0.73, 0.73, 0.73))
 var defaultObjMaterial Material = MakeLambertianSolidColor(MakeVec3(1.0, 0.0, 0.0))
 
 // LoadObj reads a Wavefront .obj file at path and returns a HittableList

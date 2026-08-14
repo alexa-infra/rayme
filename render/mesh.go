@@ -158,29 +158,29 @@ func (this *MeshBuilder) vertexUv(vertex int) Vec2 {
 	return this.uvArr[idx]
 }
 
-func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
+func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
 	edge1 := GetDirection(this.v0, this.v1)
 	edge2 := GetDirection(this.v0, this.v2)
 	h := Cross(r.Direction, edge2)
 	det := Dot(edge1, h)
 	if Abs(det) < 1e-8 {
-		return false, nil // in triangle plane
+		return false, noHit // in triangle plane
 	}
 	invDet := float64(1) / det
 	s := GetDirection(this.v0, r.Origin)
 	u := Dot(s, h) * invDet
 	if u < 0 || u > 1 {
-		return false, nil
+		return false, noHit
 	}
 	q := Cross(s, edge1)
 	v := Dot(r.Direction, q) * invDet
 	if v < 0 || u+v > 1 {
-		return false, nil
+		return false, noHit
 	}
 	t := Dot(edge2, q) * invDet
 	//if Abs(t) < 1e-8 {
 	if t < tMin || t > tMax {
-		return false, nil
+		return false, noHit
 	}
 	// u, v are the barycentric weights of v1, v2 (v0's weight is the
 	// remainder); interpolating the per-vertex normals with them gives
@@ -192,7 +192,7 @@ func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 		// Cutout region of the texture (e.g. transparent background around a
 		// feather sprite): treat the triangle as if it weren't there, so the
 		// ray keeps going and can hit whatever's behind it.
-		return false, nil
+		return false, noHit
 	}
 	normal := this.n0.Mul(w).Add(this.n1.Mul(u)).Add(this.n2.Mul(v)).Normalize()
 	return true, MakeHitRecord(r, t, r.At(t), normal, this.material, uv.X, uv.Y)
@@ -202,7 +202,7 @@ func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
 // hit for cutout (alpha-tested) textures, rather than blending.
 const alphaCutoff = uint8(128)
 
-func (this *Triangle) boundingBox(t0, t1 float64) (bool, *Aabb) {
+func (this *Triangle) boundingBox(t0, t1 float64) (bool, Aabb) {
 	builder := MakeAabbBuilder()
 	builder.AddPoint(this.v0)
 	builder.AddPoint(this.v1)

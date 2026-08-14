@@ -6,7 +6,7 @@ type Aabb struct {
 	Min, Max Point3
 }
 
-func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
+func (self Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	// tMax < tMin (strict) rejects only a genuinely empty overlap; a
 	// degenerate, zero-thickness slab (e.g. an axis-aligned triangle's
 	// bounding box) makes tMax == tMin for the ray's single crossing point,
@@ -46,17 +46,17 @@ func (self *Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 // SurfaceArea is the proxy SAH uses for "probability a random ray crossing
 // the parent box also crosses this one" (Cauchy's formula: for uniformly
 // distributed directions that probability is proportional to surface area).
-func (self *Aabb) SurfaceArea() float64 {
+func (self Aabb) SurfaceArea() float64 {
 	dx := self.Max.X - self.Min.X
 	dy := self.Max.Y - self.Min.Y
 	dz := self.Max.Z - self.Min.Z
 	return 2 * (dx*dy + dy*dz + dz*dx)
 }
 
-func SurroundingBox(box0, box1 *Aabb) *Aabb {
+func SurroundingBox(box0, box1 Aabb) Aabb {
 	small := MakePoint3(Min(box0.Min.X, box1.Min.X), Min(box0.Min.Y, box1.Min.Y), Min(box0.Min.Z, box1.Min.Z))
 	big := MakePoint3(Max(box0.Max.X, box1.Max.X), Max(box0.Max.Y, box1.Max.Y), Max(box0.Max.Z, box1.Max.Z))
-	return &Aabb{small, big}
+	return Aabb{small, big}
 }
 
 type AabbBuilder struct {
@@ -64,12 +64,12 @@ type AabbBuilder struct {
 	n        int
 }
 
-func MakeAabbBuilder() *AabbBuilder {
+func MakeAabbBuilder() AabbBuilder {
 	inf := math.Inf(1)
 	ninf := math.Inf(-1)
 	min := MakePoint3(inf, inf, inf)
 	max := MakePoint3(ninf, ninf, ninf)
-	return &AabbBuilder{min, max, 0}
+	return AabbBuilder{min, max, 0}
 }
 
 func (this *AabbBuilder) AddPoint(p Point3) {
@@ -82,10 +82,10 @@ func (this *AabbBuilder) AddPoint(p Point3) {
 	this.n++
 }
 
-func (this *AabbBuilder) GetBox() *Aabb {
+func (this AabbBuilder) GetBox() Aabb {
 	if this.n == 0 {
 		p := MakePoint3(0, 0, 0)
-		return &Aabb{p, p}
+		return Aabb{p, p}
 	}
-	return &Aabb{this.min, this.max}
+	return Aabb{this.min, this.max}
 }

@@ -19,12 +19,15 @@ func MakeSkyLight() *SkyLight {
 	return &SkyLight{}
 }
 
-func (this *SkyLight) hit(r Ray, tMin, tMax float64) (bool, *HitRecord) {
-	return false, nil
+var noHit HitRecord
+var noAabb Aabb
+
+func (this *SkyLight) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
+	return false, noHit
 }
 
-func (this *SkyLight) boundingBox(t0, t1 float64) (bool, *Aabb) {
-	return false, nil
+func (this *SkyLight) boundingBox(t0, t1 float64) (bool, Aabb) {
+	return false, noAabb
 }
 
 const uniformSpherePdf = 1.0 / (4.0 * math.Pi)

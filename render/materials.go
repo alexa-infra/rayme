@@ -15,15 +15,15 @@ type ScatterRecord struct {
 }
 
 type Material interface {
-	Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord)
+	Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord)
 	Emitted(u, v float64, p Point3) Vec3
-	ScatteringPDF(r Ray, rec *HitRecord, scattered Ray) float64
+	ScatteringPDF(r Ray, rec HitRecord, scattered Ray) float64
 	// BSDFCosine returns f(wo,wi)*cos(theta_i), the BRDF value at the given
 	// incoming ray / scattered direction weighted by the cosine term. It is
 	// used for next-event estimation, where the light direction is chosen by
 	// sampling the light rather than the material's own Scatter. Specular
 	// materials (which are never explicitly light-sampled) return zero.
-	BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3
+	BSDFCosine(r Ray, rec HitRecord, scattered Ray) Vec3
 	// Alpha returns the material's opacity at a uv coordinate, in [0,1].
 	// Triangle.hit alpha-tests against this to cut out fully transparent
 	// texture regions (e.g. a feather sprite's background) so rays pass
@@ -34,11 +34,11 @@ type Material interface {
 
 type materialNoPdf struct{}
 
-func (this *materialNoPdf) ScatteringPDF(r Ray, rec *HitRecord, scattered Ray) float64 {
+func (this *materialNoPdf) ScatteringPDF(r Ray, rec HitRecord, scattered Ray) float64 {
 	return 0.0
 }
 
-func (this *materialNoPdf) BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3 {
+func (this *materialNoPdf) BSDFCosine(r Ray, rec HitRecord, scattered Ray) Vec3 {
 	return noColor
 }
 
@@ -59,7 +59,7 @@ func MakeLambertianTexture(t Texture) *Lambertian {
 	return &Lambertian{t}
 }
 
-func (this *Lambertian) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Lambertian) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
 	onb := BuildOnbFromW(rec.n)
 	dir := onb.Local(rng.RandomCosineDirection())
 	scattered := MakeRayFromDirection(rec.p, dir, r.Time)
@@ -68,7 +68,7 @@ func (this *Lambertian) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *Sca
 	return true, &ScatterRecord{scattered, false, attenuation, pdf}
 }
 
-func (this *Lambertian) ScatteringPDF(r Ray, rec *HitRecord, scattered Ray) float64 {
+func (this *Lambertian) ScatteringPDF(r Ray, rec HitRecord, scattered Ray) float64 {
 	cosine := Dot(rec.n, scattered.Direction)
 	if cosine < 0 {
 		return 0
@@ -76,7 +76,7 @@ func (this *Lambertian) ScatteringPDF(r Ray, rec *HitRecord, scattered Ray) floa
 	return cosine / math.Pi
 }
 
-func (this *Lambertian) BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3 {
+func (this *Lambertian) BSDFCosine(r Ray, rec HitRecord, scattered Ray) Vec3 {
 	cosine := Dot(rec.n, scattered.Direction.Normalize())
 	if cosine < 0 {
 		return noColor
@@ -111,7 +111,7 @@ func MakeMetal(albedo Vec3, fuzz float64) *Metal {
 	return &Metal{albedo, fuzz, materialNoPdf{}}
 }
 
-func (this *Metal) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Metal) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
 	fuzz := rng.RandomInUnitSphere().Mul(this.fuzz)
 	reflected := reflect(r.Direction, rec.n).Add(fuzz)
 	scattered := MakeRayFromDirection(rec.p, reflected, r.Time)
@@ -174,7 +174,7 @@ func fresnelSchlick(f0 Vec3, cosTheta float64) Vec3 {
 // halfVectorTerms returns the shared cosines needed to evaluate the GGX BRDF
 // and its pdf, derived from the view/light directions and their half vector.
 // ok is false whenever either direction is below the surface.
-func (this *Glossy) halfVectorTerms(r Ray, rec *HitRecord, scattered Ray) (nDotV, nDotL, nDotH, vDotH float64, ok bool) {
+func (this *Glossy) halfVectorTerms(r Ray, rec HitRecord, scattered Ray) (nDotV, nDotL, nDotH, vDotH float64, ok bool) {
 	v := r.Direction.Normalize().Mul(-1.0)
 	l := scattered.Direction.Normalize()
 	nDotV = Dot(rec.n, v)
@@ -188,7 +188,7 @@ func (this *Glossy) halfVectorTerms(r Ray, rec *HitRecord, scattered Ray) (nDotV
 	return nDotV, nDotL, nDotH, vDotH, true
 }
 
-func (this *Glossy) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Glossy) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
 	alpha := this.alpha()
 	onb := BuildOnbFromW(rec.n)
 
@@ -217,7 +217,7 @@ func (this *Glossy) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *Scatter
 // ScatteringPDF is the pdf of the direction sampled in Scatter: the GGX
 // distribution sampled over half vectors h, changed to a measure over
 // directions l via the reflection Jacobian 1/(4*dot(v,h)).
-func (this *Glossy) ScatteringPDF(r Ray, rec *HitRecord, scattered Ray) float64 {
+func (this *Glossy) ScatteringPDF(r Ray, rec HitRecord, scattered Ray) float64 {
 	alpha := this.alpha()
 	_, _, nDotH, vDotH, ok := this.halfVectorTerms(r, rec, scattered)
 	if !ok || vDotH <= 0 {
@@ -228,7 +228,7 @@ func (this *Glossy) ScatteringPDF(r Ray, rec *HitRecord, scattered Ray) float64 
 
 // BSDFCosine evaluates the Cook-Torrance microfacet BRDF (GGX distribution,
 // Smith masking-shadowing, Schlick Fresnel), weighted by the cosine term.
-func (this *Glossy) BSDFCosine(r Ray, rec *HitRecord, scattered Ray) Vec3 {
+func (this *Glossy) BSDFCosine(r Ray, rec HitRecord, scattered Ray) Vec3 {
 	alpha := this.alpha()
 	nDotV, nDotL, nDotH, vDotH, ok := this.halfVectorTerms(r, rec, scattered)
 	if !ok {
@@ -271,7 +271,7 @@ func MakeDielectric(ri float64) *Dielectric {
 	return &Dielectric{ri, materialNoPdf{}}
 }
 
-func (this *Dielectric) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Dielectric) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
 	attenuation := Vec3{X: 1.0, Y: 1.0, Z: 1.0}
 	ratio := this.ri
 	if rec.frontFace {
@@ -309,7 +309,7 @@ func MakeDiffuseLightFromColor(c Vec3) *DiffuseLight {
 	return &DiffuseLight{tex, materialNoPdf{}}
 }
 
-func (this *DiffuseLight) Scatter(r Ray, rec *HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *DiffuseLight) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
 	return false, &ScatterRecord{r, false, Vec3{}, 0.0}
 }
 

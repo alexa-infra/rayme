@@ -9,13 +9,13 @@ type Ray struct {
 
 func MakeRayFromPoints(origin, target Point3, time float64) Ray {
 	dir := GetDirection(origin, target).Normalize()
-	invDir := MakeVec3(1 / dir.X, 1 / dir.Y, 1 / dir.Z)
+	invDir := MakeVec3(1/dir.X, 1/dir.Y, 1/dir.Z)
 	return Ray{origin, dir, invDir, time}
 }
 
 func MakeRayFromDirection(origin Point3, dir Vec3, time float64) Ray {
 	dir = dir.Normalize()
-	invDir := MakeVec3(1 / dir.X, 1 / dir.Y, 1 / dir.Z)
+	invDir := MakeVec3(1/dir.X, 1/dir.Y, 1/dir.Z)
 	return Ray{origin, dir, invDir, time}
 }
 
