@@ -140,7 +140,7 @@ func main() {
 		bgColor = MakeVec3(0.0, 0.0, 0.0)
 	} else if *sceneID == 6 {
 		world, lights = sponzaScene()
-		lookFrom = MakePoint3(-15, 3, 0)
+		lookFrom = MakePoint3(-13, 3, 0)
 		lookAt = MakePoint3(15, 3, 0)
 		vfov = 60.0
 		aperture = 0.0
@@ -182,72 +182,73 @@ func main() {
 	type Pixel struct {
 		x, y int
 	}
-	in := make(chan Pixel)
+	in := make(chan int)
 	var wg sync.WaitGroup
-	renderPixel := func(workerId int) {
+	renderRow := func(workerId int) {
 		rng1 := MakeRandExt(seed + workerId + 1)
 		for {
-			p, ok := <-in
+			rowId, ok := <-in
 			if !ok {
 				break
 			}
-			sumColor := zero
-			samples := rng1.StratifiedSquare(samplesPerPixel)
-			// Welford's online algorithm for the running mean/variance of
-			// each sample's luminance, used by the adaptive stopping check
-			// below.
-			n := 0
-			meanLum := 0.0
-			m2Lum := 0.0
-			for sampleIdx, s := range samples {
-				u := (float64(p.x) + s.X) / float64(imageWidth-1)
-				v := (float64(p.y) + s.Y) / float64(imageHeight-1)
-				ray := camera.CastRay(u, v, rng1)
-				var rayColor Vec3
-				if p.x == debugX && p.y == debugY {
-					var trace []BounceInfo
-					rayColor, trace = GetRayColorTraced(ray, bgColor, world, lights, maxDepth, rng1)
-					logPixelTrace(sampleIdx, u, v, rayColor, trace)
-				} else {
-					rayColor = GetRayColor(ray, bgColor, world, lights, maxDepth, rng1)
-				}
-				sumColor = sumColor.Add(rayColor)
-				n++
+			for i := 0; i < imageWidth; i++ {
+				p := Pixel{x: i, y: rowId}
+				sumColor := zero
+				samples := rng1.StratifiedSquare(samplesPerPixel)
+				// Welford's online algorithm for the running mean/variance of
+				// each sample's luminance, used by the adaptive stopping check
+				// below.
+				n := 0
+				meanLum := 0.0
+				m2Lum := 0.0
+				for sampleIdx, s := range samples {
+					u := (float64(p.x) + s.X) / float64(imageWidth-1)
+					v := (float64(p.y) + s.Y) / float64(imageHeight-1)
+					ray := camera.CastRay(u, v, rng1)
+					var rayColor Vec3
+					if p.x == debugX && p.y == debugY {
+						var trace []BounceInfo
+						rayColor, trace = GetRayColorTraced(ray, bgColor, world, lights, maxDepth, rng1)
+						logPixelTrace(sampleIdx, u, v, rayColor, trace)
+					} else {
+						rayColor = GetRayColor(ray, bgColor, world, lights, maxDepth, rng1)
+					}
+					sumColor = sumColor.Add(rayColor)
+					n++
 
-				if *adaptive {
-					lum := rayColor.Luminance()
-					delta := lum - meanLum
-					meanLum += delta / float64(n)
-					m2Lum += delta * (lum - meanLum)
+					if *adaptive {
+						lum := rayColor.Luminance()
+						delta := lum - meanLum
+						meanLum += delta / float64(n)
+						m2Lum += delta * (lum - meanLum)
 
-					if n >= minSamples && n%adaptiveCheckEvery == 0 {
-						variance := m2Lum / float64(n-1)
-						stderr := math.Sqrt(variance / float64(n))
-						if stderr <= *adaptiveThreshold*math.Max(meanLum, adaptiveLumFloor) {
-							break
+						if n >= minSamples && n%adaptiveCheckEvery == 0 {
+							variance := m2Lum / float64(n-1)
+							stderr := math.Sqrt(variance / float64(n))
+							if stderr <= *adaptiveThreshold*math.Max(meanLum, adaptiveLumFloor) {
+								break
+							}
 						}
 					}
 				}
+				atomic.AddInt64(&totalSamples, int64(n))
+				sumColor = tonemap(sumColor.Mul(1.0 / float64(n)))
+				sumColor = MakeVec3(
+					math.Sqrt(sumColor.X),
+					math.Sqrt(sumColor.Y),
+					math.Sqrt(sumColor.Z),
+				)
+				myImg.Set(p.x, imageHeight-p.y-1, sumColor.AsColor())
 			}
-			atomic.AddInt64(&totalSamples, int64(n))
-			sumColor = tonemap(sumColor.Mul(1.0 / float64(n)))
-			sumColor = MakeVec3(
-				math.Sqrt(sumColor.X),
-				math.Sqrt(sumColor.Y),
-				math.Sqrt(sumColor.Z),
-			)
-			myImg.Set(p.x, imageHeight-p.y-1, sumColor.AsColor())
 		}
 		wg.Done()
 	}
 	for i := 0; i < *numWorkers; i++ {
 		wg.Add(1)
-		go renderPixel(i)
+		go renderRow(i)
 	}
 	for j := 0; j < imageHeight; j++ {
-		for i := 0; i < imageWidth; i++ {
-			in <- Pixel{i, j}
-		}
+		in <- j
 	}
 	close(in)
 	wg.Wait()
