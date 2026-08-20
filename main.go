@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"runtime"
 	"runtime/pprof"
 	"strconv"
 	"strings"
@@ -39,7 +40,7 @@ var (
 	sceneID            = flag.Int("scene", 0, "Scene ID")
 	samplesPerPixelVar = flag.Int("samples", 0, "Samples per pixel (upper bound, when -adaptive is set)")
 	imageWidthVar      = flag.Int("imagewidth", 0, "Image width in pixels, overriding the scene's default")
-	numWorkers         = flag.Int("workers", 4, "Number of workers")
+	numWorkersVar      = flag.Int("workers", 0, "Number of workers")
 	tonemapVar         = flag.String("tonemap", "aces", "Tone mapping operator: \"aces\", \"reinhard\", or \"none\"")
 	debugPixel         = flag.String("debug-pixel", "", "trace every sample's bounce path for one pixel, e.g. \"120,340\" (coordinates as in output.png, origin top-left)")
 	adaptive           = flag.Bool("adaptive", true, "stop sampling a pixel early once its running variance converges, instead of always taking -samples samples")
@@ -56,6 +57,7 @@ var (
 	aspectRatio                 = 16.0 / 9.0
 	imageWidth                  = 400
 	samplesPerPixel             = 12
+	numWorkers                  = 0
 	rng                *RandExt = nil
 )
 
@@ -160,6 +162,11 @@ func main() {
 		fmt.Println("unknown sceneID")
 		os.Exit(1)
 	}
+	if *numWorkersVar > 0 {
+		numWorkers = *numWorkersVar
+	} else {
+		numWorkers = runtime.NumCPU()
+	}
 	if *samplesPerPixelVar > 0 {
 		samplesPerPixel = *samplesPerPixelVar
 	}
@@ -243,7 +250,7 @@ func main() {
 		}
 		wg.Done()
 	}
-	for i := 0; i < *numWorkers; i++ {
+	for i := 0; i < numWorkers; i++ {
 		wg.Add(1)
 		go renderRow(i)
 	}
