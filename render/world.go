@@ -186,12 +186,10 @@ func (this *HittableList) hit(ray Ray, tMin, tMax float64) (bool, HitRecord) {
 	var closest HitRecord
 	for _, object := range this.Objects {
 		hit, rec := object.hit(ray, tMin, tMax)
-		if !hit {
-			continue
-		}
-		if !found || rec.t < closest.t {
-			closest = rec
+		if hit {
 			found = true
+			closest = rec
+			tMax = rec.t
 		}
 	}
 	return found, closest
