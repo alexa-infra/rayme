@@ -164,5 +164,5 @@ func LoadObj(path string, materials map[string]Material, rng *RandExt) (Hittable
 	}
 	flush()
 
-	return MakeHittableList(meshes...), nil
+	return MakeBvh(meshes, 0, 1, rng), nil
 }

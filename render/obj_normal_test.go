@@ -34,11 +34,7 @@ f 1//1 2//2 3//3
 		t.Fatal(err)
 	}
 
-	list := mesh.(*HittableList)
-	if len(list.Objects) != 1 {
-		t.Fatalf("expected 1 mesh, got %d", len(list.Objects))
-	}
-	bvh := list.Objects[0].(*Bvh)
+	bvh := mesh.(*Bvh).objects[0].(*Bvh)
 	tri := bvh.objects[0].(*Triangle)
 
 	// hit near v0 (-1,0,0), shooting from the side the vertex normals face
@@ -90,11 +86,7 @@ f 1/1 2/2 3/3
 		t.Fatal(err)
 	}
 
-	list := mesh.(*HittableList)
-	if len(list.Objects) != 1 {
-		t.Fatalf("expected 1 mesh, got %d", len(list.Objects))
-	}
-	bvh := list.Objects[0].(*Bvh)
+	bvh := mesh.(*Bvh).objects[0].(*Bvh)
 	tri := bvh.objects[0].(*Triangle)
 
 	// hit near v0 (-1,0,0): uv should be close to vt1 (0,0).
