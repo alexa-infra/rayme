@@ -233,7 +233,7 @@ func main() {
 						if n >= minSamples && n%adaptiveCheckEvery == 0 {
 							variance := m2Lum / float64(n-1)
 							stderr := math.Sqrt(variance / float64(n))
-							if stderr <= *adaptiveThreshold*math.Max(meanLum, adaptiveLumFloor) {
+							if stderr <= *adaptiveThreshold*max(meanLum, adaptiveLumFloor) {
 								break
 							}
 						}

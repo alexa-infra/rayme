@@ -129,14 +129,14 @@ func buildBvhNode(prims []bvhPrim) *Bvh {
 	for _, p := range prims[1:] {
 		nodeBox = SurroundingBox(nodeBox, p.box)
 		centroidMin = MakePoint3(
-			Min(centroidMin.X, p.centroid.X),
-			Min(centroidMin.Y, p.centroid.Y),
-			Min(centroidMin.Z, p.centroid.Z),
+			min(centroidMin.X, p.centroid.X),
+			min(centroidMin.Y, p.centroid.Y),
+			min(centroidMin.Z, p.centroid.Z),
 		)
 		centroidMax = MakePoint3(
-			Max(centroidMax.X, p.centroid.X),
-			Max(centroidMax.Y, p.centroid.Y),
-			Max(centroidMax.Z, p.centroid.Z),
+			max(centroidMax.X, p.centroid.X),
+			max(centroidMax.Y, p.centroid.Y),
+			max(centroidMax.Z, p.centroid.Z),
 		)
 	}
 

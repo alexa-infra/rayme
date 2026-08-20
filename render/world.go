@@ -96,7 +96,7 @@ func (this *Sphere) hit(ray Ray, tMin, tMax float64) (bool, HitRecord) {
 		}
 	} else {
 		if root2 >= tMin && root2 <= tMax {
-			root = Min(root1, root2)
+			root = min(root1, root2)
 		} else {
 			root = root1
 		}

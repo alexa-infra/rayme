@@ -55,7 +55,7 @@ func (v Vec3) Length2() float64 {
 }
 
 func (v Vec3) MaxComponent() float64 {
-	return Max(Max(v.X, v.Y), v.Z)
+	return max(v.X, v.Y, v.Z)
 }
 
 // Luminance is the relative luminance of a linear RGB color (Rec. 709

@@ -142,7 +142,7 @@ func MakeGlossy(albedo Vec3, roughness float64) *Glossy {
 // "remap for perceptual linearity" convention). It's floored above zero so
 // the distribution and pdf never divide by zero for a perfect mirror.
 func (this *Glossy) alpha() float64 {
-	r := Max(this.roughness, 1e-3)
+	r := max(this.roughness, 1e-3)
 	return r * r
 }
 
@@ -198,7 +198,7 @@ func (this *Glossy) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, ScatterRe
 	u1 := rng.Between(0.0, 1.0)
 	u2 := rng.Between(0.0, 1.0)
 	cosTheta := math.Sqrt((1.0 - u1) / (1.0 + (alpha*alpha-1.0)*u1))
-	sinTheta := math.Sqrt(Max(0.0, 1.0-cosTheta*cosTheta))
+	sinTheta := math.Sqrt(max(0.0, 1.0-cosTheta*cosTheta))
 	phi := 2.0 * math.Pi * u2
 	hLocal := Vec3{X: sinTheta * math.Cos(phi), Y: sinTheta * math.Sin(phi), Z: cosTheta}
 	h := onb.Local(hLocal)
@@ -250,7 +250,7 @@ func (this *Glossy) Alpha(u, v float64) uint8 {
 }
 
 func refract(uv Vec3, n Vec3, angleFrac float64) Vec3 {
-	cosTheta := Min(Dot(uv.Mul(-1.0), n), 1.0)
+	cosTheta := min(Dot(uv.Mul(-1.0), n), 1.0)
 	perp := uv.Add(n.Mul(cosTheta)).Mul(angleFrac)
 	parallel := n.Mul(-math.Sqrt(1.0 - perp.Length2()))
 	return perp.Add(parallel)
@@ -278,7 +278,7 @@ func (this *Dielectric) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, Scatt
 		ratio = 1.0 / this.ri
 	}
 	unitDirection := r.Direction.Normalize()
-	cosTheta := Min(Dot(unitDirection.Mul(-1.0), rec.n), 1.0)
+	cosTheta := min(Dot(unitDirection.Mul(-1.0), rec.n), 1.0)
 	sinTheta := math.Sqrt(1.0 - cosTheta*cosTheta)
 	cannotRefract := ratio*sinTheta > 1.0
 	var dir Vec3

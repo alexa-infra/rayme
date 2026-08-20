@@ -15,28 +15,28 @@ func (self Aabb) Hit(ray Ray, tMin, tMax float64) bool {
 	// Here optimize division (min-origin)/direction by caching 1/direction in the ray.
 	x1 := (self.Min.X - ray.Origin.X) * ray.InvDirection.X
 	x2 := (self.Max.X - ray.Origin.X) * ray.InvDirection.X
-	xMin := Min(x1, x2)
-	xMax := Max(x1, x2)
-	tMin = Max(xMin, tMin)
-	tMax = Min(xMax, tMax)
+	xMin := min(x1, x2)
+	xMax := max(x1, x2)
+	tMin = max(xMin, tMin)
+	tMax = min(xMax, tMax)
 	if tMax < tMin {
 		return false
 	}
 	y1 := (self.Min.Y - ray.Origin.Y) * ray.InvDirection.Y
 	y2 := (self.Max.Y - ray.Origin.Y) * ray.InvDirection.Y
-	yMin := Min(y1, y2)
-	yMax := Max(y1, y2)
-	tMin = Max(yMin, tMin)
-	tMax = Min(yMax, tMax)
+	yMin := min(y1, y2)
+	yMax := max(y1, y2)
+	tMin = max(yMin, tMin)
+	tMax = min(yMax, tMax)
 	if tMax < tMin {
 		return false
 	}
 	z1 := (self.Min.Z - ray.Origin.Z) * ray.InvDirection.Z
 	z2 := (self.Max.Z - ray.Origin.Z) * ray.InvDirection.Z
-	zMin := Min(z1, z2)
-	zMax := Max(z1, z2)
-	tMin = Max(zMin, tMin)
-	tMax = Min(zMax, tMax)
+	zMin := min(z1, z2)
+	zMax := max(z1, z2)
+	tMin = max(zMin, tMin)
+	tMax = min(zMax, tMax)
 	if tMax < tMin {
 		return false
 	}
@@ -54,8 +54,8 @@ func (self Aabb) SurfaceArea() float64 {
 }
 
 func SurroundingBox(box0, box1 Aabb) Aabb {
-	small := MakePoint3(Min(box0.Min.X, box1.Min.X), Min(box0.Min.Y, box1.Min.Y), Min(box0.Min.Z, box1.Min.Z))
-	big := MakePoint3(Max(box0.Max.X, box1.Max.X), Max(box0.Max.Y, box1.Max.Y), Max(box0.Max.Z, box1.Max.Z))
+	small := MakePoint3(min(box0.Min.X, box1.Min.X), min(box0.Min.Y, box1.Min.Y), min(box0.Min.Z, box1.Min.Z))
+	big := MakePoint3(max(box0.Max.X, box1.Max.X), max(box0.Max.Y, box1.Max.Y), max(box0.Max.Z, box1.Max.Z))
 	return Aabb{small, big}
 }
 
@@ -73,12 +73,12 @@ func MakeAabbBuilder() AabbBuilder {
 }
 
 func (this *AabbBuilder) AddPoint(p Point3) {
-	this.min.X = Min(this.min.X, p.X)
-	this.max.X = Max(this.max.X, p.X)
-	this.min.Y = Min(this.min.Y, p.Y)
-	this.max.Y = Max(this.max.Y, p.Y)
-	this.min.Z = Min(this.min.Z, p.Z)
-	this.max.Z = Max(this.max.Z, p.Z)
+	this.min.X = min(this.min.X, p.X)
+	this.max.X = max(this.max.X, p.X)
+	this.min.Y = min(this.min.Y, p.Y)
+	this.max.Y = max(this.max.Y, p.Y)
+	this.min.Z = min(this.min.Z, p.Z)
+	this.max.Z = max(this.max.Z, p.Z)
 	this.n++
 }
 
