@@ -10,7 +10,7 @@ type Camera struct {
 	horizontal      Vec3
 	vertical        Vec3
 	lowerLeftCorner Point3
-	onb             *Onb
+	onb             Onb
 	lensRadius      float64
 	t1, t2          float64
 }
