@@ -15,7 +15,7 @@ type ScatterRecord struct {
 }
 
 type Material interface {
-	Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord)
+	Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, ScatterRecord)
 	Emitted(u, v float64, p Point3) Vec3
 	ScatteringPDF(r Ray, rec HitRecord, scattered Ray) float64
 	// BSDFCosine returns f(wo,wi)*cos(theta_i), the BRDF value at the given
@@ -59,13 +59,13 @@ func MakeLambertianTexture(t Texture) *Lambertian {
 	return &Lambertian{t}
 }
 
-func (this *Lambertian) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Lambertian) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, ScatterRecord) {
 	onb := BuildOnbFromW(rec.n)
 	dir := onb.Local(rng.RandomCosineDirection())
 	scattered := MakeRayFromDirection(rec.p, dir, r.Time)
 	attenuation := this.albedo.GetValue(rec.u, rec.v, rec.p)
 	pdf := Dot(onb.W, scattered.Direction) / math.Pi
-	return true, &ScatterRecord{scattered, false, attenuation, pdf}
+	return true, ScatterRecord{scattered, false, attenuation, pdf}
 }
 
 func (this *Lambertian) ScatteringPDF(r Ray, rec HitRecord, scattered Ray) float64 {
@@ -111,11 +111,11 @@ func MakeMetal(albedo Vec3, fuzz float64) *Metal {
 	return &Metal{albedo, fuzz, materialNoPdf{}}
 }
 
-func (this *Metal) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Metal) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, ScatterRecord) {
 	fuzz := rng.RandomInUnitSphere().Mul(this.fuzz)
 	reflected := reflect(r.Direction, rec.n).Add(fuzz)
 	scattered := MakeRayFromDirection(rec.p, reflected, r.Time)
-	return Dot(scattered.Direction, rec.n) > 0, &ScatterRecord{scattered, true, this.albedo, 0.0}
+	return Dot(scattered.Direction, rec.n) > 0, ScatterRecord{scattered, true, this.albedo, 0.0}
 }
 
 func (this *Metal) Emitted(u, v float64, p Point3) Vec3 {
@@ -188,7 +188,7 @@ func (this *Glossy) halfVectorTerms(r Ray, rec HitRecord, scattered Ray) (nDotV,
 	return nDotV, nDotL, nDotH, vDotH, true
 }
 
-func (this *Glossy) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Glossy) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, ScatterRecord) {
 	alpha := this.alpha()
 	onb := BuildOnbFromW(rec.n)
 
@@ -208,10 +208,10 @@ func (this *Glossy) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterR
 
 	pdf := this.ScatteringPDF(r, rec, scattered)
 	if pdf <= 0 {
-		return false, &ScatterRecord{scattered, false, noColor, 0.0}
+		return false, ScatterRecord{scattered, false, noColor, 0.0}
 	}
 	attenuation := this.BSDFCosine(r, rec, scattered).Mul(1.0 / pdf)
-	return true, &ScatterRecord{scattered, false, attenuation, pdf}
+	return true, ScatterRecord{scattered, false, attenuation, pdf}
 }
 
 // ScatteringPDF is the pdf of the direction sampled in Scatter: the GGX
@@ -271,7 +271,7 @@ func MakeDielectric(ri float64) *Dielectric {
 	return &Dielectric{ri, materialNoPdf{}}
 }
 
-func (this *Dielectric) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
+func (this *Dielectric) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, ScatterRecord) {
 	attenuation := Vec3{X: 1.0, Y: 1.0, Z: 1.0}
 	ratio := this.ri
 	if rec.frontFace {
@@ -288,7 +288,7 @@ func (this *Dielectric) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *Scat
 		dir = refract(unitDirection, rec.n, ratio)
 	}
 	scattered := MakeRayFromDirection(rec.p, dir, r.Time)
-	return true, &ScatterRecord{scattered, true, attenuation, 0.0}
+	return true, ScatterRecord{scattered, true, attenuation, 0.0}
 }
 
 func (this *Dielectric) Emitted(u, v float64, p Point3) Vec3 {
@@ -309,8 +309,8 @@ func MakeDiffuseLightFromColor(c Vec3) *DiffuseLight {
 	return &DiffuseLight{tex, materialNoPdf{}}
 }
 
-func (this *DiffuseLight) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, *ScatterRecord) {
-	return false, &ScatterRecord{r, false, Vec3{}, 0.0}
+func (this *DiffuseLight) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, ScatterRecord) {
+	return false, ScatterRecord{r, false, Vec3{}, 0.0}
 }
 
 func (this *DiffuseLight) Emitted(u, v float64, p Point3) Vec3 {
