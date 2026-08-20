@@ -23,6 +23,7 @@ type Triangle struct {
 	n0, n1, n2    Vec3
 	uv0, uv1, uv2 Vec2
 	material      Material
+	edge1, edge2  Vec3
 }
 
 func MakeMeshBuilder() *MeshBuilder {
@@ -130,7 +131,7 @@ func (this *MeshBuilder) GetTriMesh(material Material, rng *RandExt) Hittable {
 			uv0 := this.vertexUv(v0)
 			uv1 := this.vertexUv(v1)
 			uv2 := this.vertexUv(v2)
-			faces = append(faces, &Triangle{p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, material})
+			faces = append(faces, &Triangle{p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, material, a, b})
 			v1 = v2
 		}
 		i += count
@@ -159,10 +160,10 @@ func (this *MeshBuilder) vertexUv(vertex int) Vec2 {
 }
 
 func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
-	edge1 := GetDirection(this.v0, this.v1)
-	edge2 := GetDirection(this.v0, this.v2)
-	h := Cross(r.Direction, edge2)
-	det := Dot(edge1, h)
+	//edge1 := GetDirection(this.v0, this.v1)
+	//edge2 := GetDirection(this.v0, this.v2)
+	h := Cross(r.Direction, this.edge2)
+	det := Dot(this.edge1, h)
 	if Abs(det) < 1e-8 {
 		return false, noHit // in triangle plane
 	}
@@ -172,12 +173,12 @@ func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
 	if u < 0 || u > 1 {
 		return false, noHit
 	}
-	q := Cross(s, edge1)
+	q := Cross(s, this.edge1)
 	v := Dot(r.Direction, q) * invDet
 	if v < 0 || u+v > 1 {
 		return false, noHit
 	}
-	t := Dot(edge2, q) * invDet
+	t := Dot(this.edge2, q) * invDet
 	//if Abs(t) < 1e-8 {
 	if t < tMin || t > tMax {
 		return false, noHit
