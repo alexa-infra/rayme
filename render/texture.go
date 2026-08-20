@@ -183,3 +183,12 @@ func (this *ImageTexture) GetAlpha(u, v float64) uint8 {
 	x, y := this.pixelAt(u, v)
 	return this.Pixels[y*this.Width+x].Alpha
 }
+
+var (
+	_ Texture      = (*SolidColor)(nil)
+	_ Texture      = (*CheckerTexture2d)(nil)
+	_ Texture      = (*CheckerTexture3d)(nil)
+	_ Texture      = (*NoiseTexture)(nil)
+	_ Texture      = (*ImageTexture)(nil)
+	_ AlphaTexture = (*ImageTexture)(nil)
+)

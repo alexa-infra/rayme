@@ -697,3 +697,16 @@ func (this *FlipFace) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
 func MakeFlipFace(obj Hittable) *FlipFace {
 	return &FlipFace{obj, hittableNoPdf{}}
 }
+
+var (
+	_ Hittable = (*Sphere)(nil)
+	_ Hittable = (*MovingSphere)(nil)
+	_ Hittable = (*HittableList)(nil)
+	_ Hittable = (*RectXY)(nil)
+	_ Hittable = (*RectXZ)(nil)
+	_ Hittable = (*RectYZ)(nil)
+	_ Hittable = (*Box)(nil)
+	_ Hittable = (*Translate)(nil)
+	_ Hittable = (*RotateY)(nil)
+	_ Hittable = (*FlipFace)(nil)
+)

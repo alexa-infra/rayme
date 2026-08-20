@@ -26,6 +26,8 @@ type Triangle struct {
 	edge1, edge2  Vec3
 }
 
+var _ Hittable = (*Triangle)(nil)
+
 func MakeMeshBuilder() *MeshBuilder {
 	return &MeshBuilder{
 		indexArr:     []int{},

@@ -15,6 +15,8 @@ import (
 // escaping/unoccluded ray toward it as seeing the background color.
 type SkyLight struct{}
 
+var _ Hittable = (*SkyLight)(nil)
+
 func MakeSkyLight() *SkyLight {
 	return &SkyLight{}
 }

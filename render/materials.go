@@ -46,6 +46,10 @@ func (this *materialNoPdf) Alpha(u, v float64) uint8 {
 	return 255
 }
 
+func (this *materialNoPdf) Emitted(u, v float64, p Point3) Vec3 {
+	return noColor
+}
+
 type Lambertian struct {
 	albedo Texture
 }
@@ -316,3 +320,11 @@ func (this *DiffuseLight) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, Sca
 func (this *DiffuseLight) Emitted(u, v float64, p Point3) Vec3 {
 	return this.emit.GetValue(u, v, p)
 }
+
+var (
+	_ Material = (*DiffuseLight)(nil)
+	_ Material = (*Dielectric)(nil)
+	_ Material = (*Glossy)(nil)
+	_ Material = (*Metal)(nil)
+	_ Material = (*Lambertian)(nil)
+)
