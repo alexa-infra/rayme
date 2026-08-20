@@ -2,7 +2,7 @@ package math
 
 import (
 	"math"
-	"math/rand"
+	rand "math/rand/v2"
 )
 
 type RandExt struct {
@@ -10,7 +10,7 @@ type RandExt struct {
 }
 
 func MakeRandExt(seed int) *RandExt {
-	randGen := rand.New(rand.NewSource(int64(seed)))
+	randGen := rand.New(rand.NewPCG(uint64(seed), 0))
 	return &RandExt{randGen}
 }
 

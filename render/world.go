@@ -224,7 +224,7 @@ func (this *HittableList) pdfValue(origin Point3, v Vec3) float64 {
 }
 
 func (this *HittableList) random(origin Point3, rng *RandExt) Vec3 {
-	idx := rng.Intn(len(this.Objects))
+	idx := rng.IntN(len(this.Objects))
 	return this.Objects[idx].random(origin, rng)
 }
 
