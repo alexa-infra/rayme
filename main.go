@@ -193,6 +193,7 @@ func main() {
 	var wg sync.WaitGroup
 	renderRow := func(workerId int) {
 		rng1 := MakeRandExt(seed + workerId + 1)
+		samples := make([]Vec3, samplesPerPixel)
 		for {
 			rowId, ok := <-in
 			if !ok {
@@ -201,7 +202,7 @@ func main() {
 			for i := 0; i < imageWidth; i++ {
 				p := Pixel{x: i, y: rowId}
 				sumColor := zero
-				samples := rng1.StratifiedSquare(samplesPerPixel)
+				rng1.StratifiedSquare(samples)
 				// Welford's online algorithm for the running mean/variance of
 				// each sample's luminance, used by the adaptive stopping check
 				// below.
