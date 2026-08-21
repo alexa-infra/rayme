@@ -374,6 +374,10 @@ func sampleDirectLight(r Ray, rec HitRecord, world Hittable, lights Hittable, bg
 	if lightPdfVal <= 0 {
 		return noColor
 	}
+	bsdfPdfVal := rec.Material.ScatteringPDF(r, rec, shadowRay)
+	if bsdfPdfVal <= 0 {
+		return noColor
+	}
 	hit, lrec := world.hit(shadowRay, 0.001, 10000)
 	var le Vec3
 	if !hit {
@@ -385,10 +389,6 @@ func sampleDirectLight(r Ray, rec HitRecord, world Hittable, lights Hittable, bg
 		if le.NearZero() {
 			return noColor // shadow ray hit something, but it wasn't emissive
 		}
-	}
-	bsdfPdfVal := rec.Material.ScatteringPDF(r, rec, shadowRay)
-	if bsdfPdfVal <= 0 {
-		return noColor
 	}
 	bsdfCosine := rec.Material.BSDFCosine(r, rec, shadowRay)
 	weight := powerHeuristic(lightPdfVal, bsdfPdfVal)
