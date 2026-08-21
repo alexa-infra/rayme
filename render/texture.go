@@ -13,13 +13,7 @@ import (
 
 type Texture interface {
 	GetValue(u, v float64, p Point3) Vec3
-}
-
-// AlphaTexture is implemented by textures that carry per-pixel opacity, used
-// for cutout transparency (e.g. a leaf/feather texture whose background is
-// transparent). Textures that don't implement it are treated as fully
-// opaque.
-type AlphaTexture interface {
+	HasAlpha() bool
 	GetAlpha(u, v float64) uint8
 }
 
@@ -29,6 +23,14 @@ type SolidColor struct {
 
 func (this *SolidColor) GetValue(u, v float64, p Point3) Vec3 {
 	return this.color
+}
+
+func (this *SolidColor) HasAlpha() bool {
+	return false
+}
+
+func (this *SolidColor) GetAlpha(u, v float64) uint8 {
+	return 255
 }
 
 func MakeSolidColor(color Vec3) *SolidColor {
@@ -54,6 +56,14 @@ func (this *CheckerTexture3d) GetValue(u, v float64, p Point3) Vec3 {
 	return this.even
 }
 
+func (this *CheckerTexture3d) HasAlpha() bool {
+	return false
+}
+
+func (this *CheckerTexture3d) GetAlpha(u, v float64) uint8 {
+	return 255
+}
+
 type CheckerTexture2d struct {
 	scale     float64
 	odd, even Vec3
@@ -72,6 +82,14 @@ func (this *CheckerTexture2d) GetValue(u, v float64, p Point3) Vec3 {
 	return this.even
 }
 
+func (this *CheckerTexture2d) HasAlpha() bool {
+	return false
+}
+
+func (this *CheckerTexture2d) GetAlpha(u, v float64) uint8 {
+	return 255
+}
+
 type NoiseTexture struct {
 	perlin *Perlin
 	scale  float64
@@ -87,12 +105,20 @@ func (this *NoiseTexture) GetValue(u, v float64, p Point3) Vec3 {
 	return Vec3{X: noise, Y: noise, Z: noise}
 }
 
+func (this *NoiseTexture) HasAlpha() bool {
+	return false
+}
+
+func (this *NoiseTexture) GetAlpha(u, v float64) uint8 {
+	return 255
+}
+
 type Pixel struct {
 	Color Vec3
 	Alpha uint8
 }
 
-func imageToPixels(src image.Image) ([]Pixel, int, int) {
+func imageToPixels(src image.Image) ([]Pixel, int, int, bool) {
 	bounds := src.Bounds()
 	w := bounds.Dx()
 	h := bounds.Dy()
@@ -107,6 +133,7 @@ func imageToPixels(src image.Image) ([]Pixel, int, int) {
 
 	pixels := make([]Pixel, w*h)
 
+	hasAlpha := false
 	for y := 0; y < h; y++ {
 		row := nrgba.Pix[y*nrgba.Stride:]
 
@@ -123,16 +150,20 @@ func imageToPixels(src image.Image) ([]Pixel, int, int) {
 				Color: color,
 				Alpha: alpha,
 			}
+			if alpha != 255 {
+				hasAlpha = true
+			}
 		}
 	}
 
-	return pixels, w, h
+	return pixels, w, h, hasAlpha
 }
 
 type ImageTexture struct {
-	Pixels []Pixel
-	Width  int
-	Height int
+	Pixels  []Pixel
+	Width   int
+	Height  int
+	IsAlpha bool
 }
 
 func MakeImageTexture(path string) (*ImageTexture, error) {
@@ -145,11 +176,12 @@ func MakeImageTexture(path string) (*ImageTexture, error) {
 	if err != nil {
 		return nil, err
 	}
-	pixels, w, h := imageToPixels(img)
+	pixels, w, h, hasAlpha := imageToPixels(img)
 	return &ImageTexture{
-		Pixels: pixels,
-		Width:  w,
-		Height: h,
+		Pixels:  pixels,
+		Width:   w,
+		Height:  h,
+		IsAlpha: hasAlpha,
 	}, nil
 }
 
@@ -178,6 +210,10 @@ func (this *ImageTexture) GetValue(u, v float64, p Point3) Vec3 {
 	return this.Pixels[y*this.Width+x].Color
 }
 
+func (this *ImageTexture) HasAlpha() bool {
+	return this.IsAlpha
+}
+
 // GetAlpha returns the texture's opacity at uv, in [0,1].
 func (this *ImageTexture) GetAlpha(u, v float64) uint8 {
 	x, y := this.pixelAt(u, v)
@@ -185,10 +221,9 @@ func (this *ImageTexture) GetAlpha(u, v float64) uint8 {
 }
 
 var (
-	_ Texture      = (*SolidColor)(nil)
-	_ Texture      = (*CheckerTexture2d)(nil)
-	_ Texture      = (*CheckerTexture3d)(nil)
-	_ Texture      = (*NoiseTexture)(nil)
-	_ Texture      = (*ImageTexture)(nil)
-	_ AlphaTexture = (*ImageTexture)(nil)
+	_ Texture = (*SolidColor)(nil)
+	_ Texture = (*CheckerTexture2d)(nil)
+	_ Texture = (*CheckerTexture3d)(nil)
+	_ Texture = (*NoiseTexture)(nil)
+	_ Texture = (*ImageTexture)(nil)
 )

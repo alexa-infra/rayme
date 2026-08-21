@@ -24,6 +24,7 @@ type Triangle struct {
 	uv0, uv1, uv2 Vec2
 	material      Material
 	edge1, edge2  Vec3
+	hasAlpha      bool
 }
 
 var _ Hittable = (*Triangle)(nil)
@@ -114,6 +115,7 @@ func (this *MeshBuilder) ResetFaces() {
 }
 
 func (this *MeshBuilder) GetTriangles(material Material, rng *RandExt) []Triangle {
+	hasAlpha := material.HasAlpha()
 	faces := []Triangle{}
 	for i := 0; i < len(this.indexArr); i++ {
 		count := this.indexArr[i]
@@ -133,7 +135,7 @@ func (this *MeshBuilder) GetTriangles(material Material, rng *RandExt) []Triangl
 			uv0 := this.vertexUv(v0)
 			uv1 := this.vertexUv(v1)
 			uv2 := this.vertexUv(v2)
-			faces = append(faces, Triangle{p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, material, a, b})
+			faces = append(faces, Triangle{p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, material, a, b, hasAlpha})
 			v1 = v2
 		}
 		i += count
@@ -191,7 +193,7 @@ func (this *Triangle) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
 	// reproduces the flat face normal when it didn't (n0 == n1 == n2).
 	w := 1 - u - v
 	uv := this.uv0.Mul(w).Add(this.uv1.Mul(u)).Add(this.uv2.Mul(v))
-	if this.material.Alpha(uv.X, uv.Y) < alphaCutoff {
+	if this.hasAlpha && this.material.GetAlpha(uv.X, uv.Y) < alphaCutoff {
 		// Cutout region of the texture (e.g. transparent background around a
 		// feather sprite): treat the triangle as if it weren't there, so the
 		// ray keeps going and can hit whatever's behind it.

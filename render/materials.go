@@ -29,7 +29,8 @@ type Material interface {
 	// texture regions (e.g. a feather sprite's background) so rays pass
 	// through them instead of hitting an opaque surface. Materials with no
 	// notion of transparency return != 0
-	Alpha(u, v float64) uint8
+	GetAlpha(u, v float64) uint8
+	HasAlpha() bool
 }
 
 type materialNoPdf struct{}
@@ -42,8 +43,12 @@ func (this *materialNoPdf) BSDFCosine(r Ray, rec HitRecord, scattered Ray) Vec3 
 	return noColor
 }
 
-func (this *materialNoPdf) Alpha(u, v float64) uint8 {
+func (this *materialNoPdf) GetAlpha(u, v float64) uint8 {
 	return 255
+}
+
+func (this *materialNoPdf) HasAlpha() bool {
+	return false
 }
 
 func (this *materialNoPdf) Emitted(u, v float64, p Point3) Vec3 {
@@ -93,11 +98,12 @@ func (this *Lambertian) Emitted(u, v float64, p Point3) Vec3 {
 	return noColor
 }
 
-func (this *Lambertian) Alpha(u, v float64) uint8 {
-	if at, ok := this.albedo.(AlphaTexture); ok {
-		return at.GetAlpha(u, v)
-	}
-	return 255
+func (this *Lambertian) HasAlpha() bool {
+	return this.albedo.HasAlpha()
+}
+
+func (this *Lambertian) GetAlpha(u, v float64) uint8 {
+	return this.albedo.GetAlpha(u, v)
 }
 
 func reflect(v, n Vec3) Vec3 {
@@ -249,8 +255,12 @@ func (this *Glossy) Emitted(u, v float64, p Point3) Vec3 {
 	return noColor
 }
 
-func (this *Glossy) Alpha(u, v float64) uint8 {
+func (this *Glossy) GetAlpha(u, v float64) uint8 {
 	return 255
+}
+
+func (this *Glossy) HasAlpha() bool {
+	return false
 }
 
 func refract(uv Vec3, n Vec3, angleFrac float64) Vec3 {
@@ -319,6 +329,14 @@ func (this *DiffuseLight) Scatter(r Ray, rec HitRecord, rng *RandExt) (bool, Sca
 
 func (this *DiffuseLight) Emitted(u, v float64, p Point3) Vec3 {
 	return this.emit.GetValue(u, v, p)
+}
+
+func (this *DiffuseLight) HasAlpha() bool {
+	return this.emit.HasAlpha()
+}
+
+func (this *DiffuseLight) GetAlpha(u, v float64) uint8 {
+	return this.emit.GetAlpha(u, v)
 }
 
 var (
