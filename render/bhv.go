@@ -79,7 +79,7 @@ func (this *Bvh) boundingBox(t0, t1 float64) (bool, Aabb) {
 // bvhPrim caches a primitive's box and centroid for the duration of the
 // build so SAH binning doesn't recompute boundingBox() repeatedly.
 type bvhPrim struct {
-	obj      any
+	id       int
 	box      Aabb
 	centroid Point3
 }
@@ -107,24 +107,24 @@ func MakeBvh(objects []Hittable, t0, t1 float64, _ *RandExt) *Bvh {
 			(box.Min.Y+box.Max.Y)*0.5,
 			(box.Min.Z+box.Max.Z)*0.5,
 		)
-		prims[i] = bvhPrim{obj, box, centroid}
+		prims[i] = bvhPrim{i, box, centroid}
 	}
-	return buildBvhNode(prims)
+	return buildBvhNode(prims, objects)
 }
 
 func MakeBvhFromList(list *HittableList, t0, t1 float64, r *RandExt) *Bvh {
 	return MakeBvh(list.Objects, t0, t1, r)
 }
 
-func makeBvhLeaf(prims []bvhPrim, box Aabb) *Bvh {
-	objects := make([]Hittable, len(prims))
+func makeBvhLeaf(prims []bvhPrim, objects []Hittable, box Aabb) *Bvh {
+	ret := make([]Hittable, len(prims))
 	for i, p := range prims {
-		objects[i] = p.obj.(Hittable)
+		ret[i] = objects[p.id]
 	}
-	return &Bvh{objects, [2]*Bvh{}, box, 0, hittableNoPdf{}}
+	return &Bvh{ret, [2]*Bvh{}, box, 0, hittableNoPdf{}}
 }
 
-func buildBvhNode(prims []bvhPrim) *Bvh {
+func buildBvhNode(prims []bvhPrim, objects []Hittable) *Bvh {
 	nodeBox := prims[0].box
 	centroidMin := prims[0].centroid
 	centroidMax := prims[0].centroid
@@ -143,27 +143,27 @@ func buildBvhNode(prims []bvhPrim) *Bvh {
 	}
 
 	if len(prims) == 1 {
-		return makeBvhLeaf(prims, nodeBox)
+		return makeBvhLeaf(prims, objects, nodeBox)
 	}
 
 	axis, split, ok := chooseSahSplit(prims, nodeBox, centroidMin, centroidMax)
 	if !ok {
 		if len(prims) <= bvhMaxLeafObjects {
-			return makeBvhLeaf(prims, nodeBox)
+			return makeBvhLeaf(prims, objects, nodeBox)
 		}
 		// Every axis has zero centroid extent (e.g. coincident bounding
 		// boxes): SAH has no signal to split on, but the leaf still needs
 		// to be bounded in size, so fall back to an arbitrary even split.
 		mid := len(prims) / 2
-		left := buildBvhNode(prims[:mid])
-		right := buildBvhNode(prims[mid:])
+		left := buildBvhNode(prims[:mid], objects)
+		right := buildBvhNode(prims[mid:], objects)
 		box := SurroundingBox(left.box, right.box)
 		return &Bvh{nil, [2]*Bvh{left, right}, box, 0, hittableNoPdf{}}
 	}
 
 	mid := partitionPrims(prims, axis, centroidMin, centroidMax, split)
-	left := buildBvhNode(prims[:mid])
-	right := buildBvhNode(prims[mid:])
+	left := buildBvhNode(prims[:mid], objects)
+	right := buildBvhNode(prims[mid:], objects)
 	box := SurroundingBox(left.box, right.box)
 	return &Bvh{nil, [2]*Bvh{left, right}, box, axis, hittableNoPdf{}}
 }

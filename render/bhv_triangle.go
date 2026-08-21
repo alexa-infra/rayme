@@ -66,21 +66,21 @@ func (this *BvhTriangle) boundingBox(t0, t1 float64) (bool, Aabb) {
 	return true, this.box
 }
 
-func MakeBvhTriangle(objects []Triangle, t0, t1 float64, _ *RandExt) *BvhTriangle {
-	if len(objects) == 0 {
+func MakeBvhTriangle(triangles []Triangle, t0, t1 float64, _ *RandExt) *BvhTriangle {
+	if len(triangles) == 0 {
 		return nil
 	}
-	prims := make([]bvhPrim, len(objects))
-	for i, obj := range objects {
+	prims := make([]bvhPrim, len(triangles))
+	for i, obj := range triangles {
 		_, box := obj.boundingBox(t0, t1)
 		centroid := MakePoint3(
 			(box.Min.X+box.Max.X)*0.5,
 			(box.Min.Y+box.Max.Y)*0.5,
 			(box.Min.Z+box.Max.Z)*0.5,
 		)
-		prims[i] = bvhPrim{obj, box, centroid}
+		prims[i] = bvhPrim{i, box, centroid}
 	}
-	return buildBvhTriNode(prims)
+	return buildBvhTriNode(prims, triangles)
 }
 
 func MakeBvhTriangleFromList(list []*BvhTriangle, t0, t1 float64, rng *RandExt) *BvhTriangle {
@@ -94,15 +94,15 @@ func MakeBvhTriangleFromList(list []*BvhTriangle, t0, t1 float64, rng *RandExt) 
 	return &BvhTriangle{nil, [2]*BvhTriangle{left, right}, box, 0, hittableNoPdf{}}
 }
 
-func makeBvhTriLeaf(prims []bvhPrim, box Aabb) *BvhTriangle {
+func makeBvhTriLeaf(prims []bvhPrim, triangles []Triangle, box Aabb) *BvhTriangle {
 	objects := make([]Triangle, len(prims))
 	for i, p := range prims {
-		objects[i] = p.obj.(Triangle)
+		objects[i] = triangles[p.id]
 	}
 	return &BvhTriangle{objects, [2]*BvhTriangle{}, box, 0, hittableNoPdf{}}
 }
 
-func buildBvhTriNode(prims []bvhPrim) *BvhTriangle {
+func buildBvhTriNode(prims []bvhPrim, triangles []Triangle) *BvhTriangle {
 	nodeBox := prims[0].box
 	centroidMin := prims[0].centroid
 	centroidMax := prims[0].centroid
@@ -121,27 +121,27 @@ func buildBvhTriNode(prims []bvhPrim) *BvhTriangle {
 	}
 
 	if len(prims) == 1 {
-		return makeBvhTriLeaf(prims, nodeBox)
+		return makeBvhTriLeaf(prims, triangles, nodeBox)
 	}
 
 	axis, split, ok := chooseSahSplit(prims, nodeBox, centroidMin, centroidMax)
 	if !ok {
 		if len(prims) <= bvhMaxLeafObjects {
-			return makeBvhTriLeaf(prims, nodeBox)
+			return makeBvhTriLeaf(prims, triangles, nodeBox)
 		}
 		// Every axis has zero centroid extent (e.g. coincident bounding
 		// boxes): SAH has no signal to split on, but the leaf still needs
 		// to be bounded in size, so fall back to an arbitrary even split.
 		mid := len(prims) / 2
-		left := buildBvhTriNode(prims[:mid])
-		right := buildBvhTriNode(prims[mid:])
+		left := buildBvhTriNode(prims[:mid], triangles)
+		right := buildBvhTriNode(prims[mid:], triangles)
 		box := SurroundingBox(left.box, right.box)
 		return &BvhTriangle{nil, [2]*BvhTriangle{left, right}, box, 0, hittableNoPdf{}}
 	}
 
 	mid := partitionPrims(prims, axis, centroidMin, centroidMax, split)
-	left := buildBvhTriNode(prims[:mid])
-	right := buildBvhTriNode(prims[mid:])
+	left := buildBvhTriNode(prims[:mid], triangles)
+	right := buildBvhTriNode(prims[mid:], triangles)
 	box := SurroundingBox(left.box, right.box)
 	return &BvhTriangle{nil, [2]*BvhTriangle{left, right}, box, axis, hittableNoPdf{}}
 }
