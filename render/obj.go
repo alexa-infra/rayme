@@ -33,12 +33,12 @@ func LoadObj(path string, materials map[string]Material, rng *RandExt) (Hittable
 	numPositions := 0
 	numNormals := 0
 	numUvs := 0
-	meshes := []Hittable{}
+	meshes := []Triangle{}
 	currentMaterial := defaultObjMaterial
 
 	flush := func() {
 		if builder.HasFaces() {
-			meshes = append(meshes, builder.GetTriMesh(currentMaterial, rng))
+			meshes = append(meshes, builder.GetTriangles(currentMaterial, rng)...)
 			builder.ResetFaces()
 		}
 	}
@@ -164,5 +164,5 @@ func LoadObj(path string, materials map[string]Material, rng *RandExt) (Hittable
 	}
 	flush()
 
-	return MakeBvh(meshes, 0, 1, rng), nil
+	return MakeBvhTriangle(meshes, 0, 1, rng), nil
 }

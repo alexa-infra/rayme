@@ -113,8 +113,8 @@ func (this *MeshBuilder) ResetFaces() {
 	this.faceCount = 0
 }
 
-func (this *MeshBuilder) GetTriMesh(material Material, rng *RandExt) Hittable {
-	faces := []Hittable{}
+func (this *MeshBuilder) GetTriangles(material Material, rng *RandExt) []Triangle {
+	faces := []Triangle{}
 	for i := 0; i < len(this.indexArr); i++ {
 		count := this.indexArr[i]
 		v0 := this.indexArr[i+1]
@@ -133,12 +133,12 @@ func (this *MeshBuilder) GetTriMesh(material Material, rng *RandExt) Hittable {
 			uv0 := this.vertexUv(v0)
 			uv1 := this.vertexUv(v1)
 			uv2 := this.vertexUv(v2)
-			faces = append(faces, &Triangle{p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, material, a, b})
+			faces = append(faces, Triangle{p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, material, a, b})
 			v1 = v2
 		}
 		i += count
 	}
-	return MakeBvh(faces, 0, 1, rng)
+	return faces
 }
 
 // vertexNormal returns the mesh vertex's stored normal, or faceNormal if it
@@ -249,7 +249,7 @@ func MakeCubeMesh(material Material, rng *RandExt) Hittable {
 	addQuad(1, 2, 6, 5)
 	addQuad(0, 4, 7, 3)
 	addQuad(7, 6, 5, 4)
-	return meshBuilder.GetTriMesh(material, rng)
+	return MakeBvhTriangle(meshBuilder.GetTriangles(material, rng), 0, 1, rng)
 }
 
 func MakeSphereMesh(material Material, radius float64, numSegments int, rng *RandExt) Hittable {
@@ -317,5 +317,5 @@ func MakeSphereMesh(material Material, radius float64, numSegments int, rng *Ran
 	meshBuilder.AddVertex(bottom, -1, -1)
 	meshBuilder.EndPolygon()
 
-	return meshBuilder.GetTriMesh(material, rng)
+	return MakeBvhTriangle(meshBuilder.GetTriangles(material, rng), 0, 1, rng)
 }

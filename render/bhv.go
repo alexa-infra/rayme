@@ -19,7 +19,7 @@ type Bvh struct {
 	// internal node. children holds left at [0], right at [1] for an
 	// internal node; zero value for a leaf.
 	objects  []Hittable
-	children [2]Hittable
+	children [2]*Bvh
 	box      Aabb
 	axis     int
 	hittableNoPdf
@@ -79,7 +79,7 @@ func (this *Bvh) boundingBox(t0, t1 float64) (bool, Aabb) {
 // bvhPrim caches a primitive's box and centroid for the duration of the
 // build so SAH binning doesn't recompute boundingBox() repeatedly.
 type bvhPrim struct {
-	obj      Hittable
+	obj      any
 	box      Aabb
 	centroid Point3
 }
@@ -119,9 +119,9 @@ func MakeBvhFromList(list *HittableList, t0, t1 float64, r *RandExt) *Bvh {
 func makeBvhLeaf(prims []bvhPrim, box Aabb) *Bvh {
 	objects := make([]Hittable, len(prims))
 	for i, p := range prims {
-		objects[i] = p.obj
+		objects[i] = p.obj.(Hittable)
 	}
-	return &Bvh{objects, [2]Hittable{}, box, 0, hittableNoPdf{}}
+	return &Bvh{objects, [2]*Bvh{}, box, 0, hittableNoPdf{}}
 }
 
 func buildBvhNode(prims []bvhPrim) *Bvh {
@@ -158,14 +158,14 @@ func buildBvhNode(prims []bvhPrim) *Bvh {
 		left := buildBvhNode(prims[:mid])
 		right := buildBvhNode(prims[mid:])
 		box := SurroundingBox(left.box, right.box)
-		return &Bvh{nil, [2]Hittable{left, right}, box, 0, hittableNoPdf{}}
+		return &Bvh{nil, [2]*Bvh{left, right}, box, 0, hittableNoPdf{}}
 	}
 
 	mid := partitionPrims(prims, axis, centroidMin, centroidMax, split)
 	left := buildBvhNode(prims[:mid])
 	right := buildBvhNode(prims[mid:])
 	box := SurroundingBox(left.box, right.box)
-	return &Bvh{nil, [2]Hittable{left, right}, box, axis, hittableNoPdf{}}
+	return &Bvh{nil, [2]*Bvh{left, right}, box, axis, hittableNoPdf{}}
 }
 
 type bvhBucket struct {
