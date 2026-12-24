@@ -68,9 +68,10 @@ func (this *RandExt) StratifiedSquare(samples []Vec3) {
 	}
 }
 
+// RandomInUnitDisk samples uniformly by area.
 func (this *RandExt) RandomInUnitDisk() Vec3 {
 	angle := this.Between(0, 2*math.Pi)
-	r := this.Between(0, 1)
+	r := math.Sqrt(this.Between(0, 1))
 	x := r * math.Cos(angle)
 	y := r * math.Sin(angle)
 	return Vec3{x, y, 0.0}

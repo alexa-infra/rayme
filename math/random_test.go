@@ -43,3 +43,30 @@ func TestRandomInUnitSphereUniformVolume(t *testing.T) {
 		}
 	}
 }
+
+func TestRandomInUnitDiskUniformArea(t *testing.T) {
+	const samples = 200000
+	const bins = 4
+	// Equal-area annuli and equal-angle sectors each have the same area.
+	var counts [bins][bins]int
+	rng := MakeRandExt(67890)
+	for i := 0; i < samples; i++ {
+		p := rng.RandomInUnitDisk()
+		radius2 := p.Length2()
+		if radius2 >= 1 || math.IsNaN(radius2) || p.Z != 0 {
+			t.Fatalf("sample outside unit disk: %v", p)
+		}
+		radial := min(int(radius2*bins), bins-1)
+		angle := min(int((math.Atan2(p.Y, p.X)+math.Pi)/(2*math.Pi)*bins), bins-1)
+		counts[radial][angle]++
+	}
+	expected := float64(samples) / (bins * bins)
+	tolerance := 0.06 * expected
+	for r := range counts {
+		for a, count := range counts[r] {
+			if math.Abs(float64(count)-expected) > tolerance {
+				t.Errorf("bin radius=%d angle=%d: got %d, want %.0f ± %.0f", r, a, count, expected, tolerance)
+			}
+		}
+	}
+}
