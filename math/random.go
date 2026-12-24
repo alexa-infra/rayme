@@ -18,18 +18,14 @@ func (this *RandExt) Between(a, b float64) float64 {
 	return this.Rand.Float64()*(b-a) + a
 }
 
+// RandomInUnitSphere samples uniformly by volume using rejection sampling.
 func (this *RandExt) RandomInUnitSphere() Vec3 {
-	theta := this.Between(0, 2*math.Pi)
-	phi := this.Between(0, math.Pi)
-	r := this.Between(0, 1)
-	sinTheta := math.Sin(theta)
-	cosTheta := math.Cos(theta)
-	sinPhi := math.Sin(phi)
-	cosPhi := math.Cos(phi)
-	x := r * sinPhi * cosTheta
-	y := r * sinPhi * sinTheta
-	z := r * cosPhi
-	return Vec3{x, y, z}
+	for {
+		p := Vec3{this.Between(-1, 1), this.Between(-1, 1), this.Between(-1, 1)}
+		if p.Length2() < 1 {
+			return p
+		}
+	}
 }
 
 func (this *RandExt) RandomInHemisphere(normal Vec3) Vec3 {
