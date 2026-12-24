@@ -210,8 +210,8 @@ func main() {
 				meanLum := 0.0
 				m2Lum := 0.0
 				for sampleIdx, s := range samples {
-					u := (float64(p.x) + s.X) / float64(imageWidth-1)
-					v := (float64(p.y) + s.Y) / float64(imageHeight-1)
+					u := pixelSampleCoordinate(p.x, s.X, imageWidth)
+					v := pixelSampleCoordinate(p.y, s.Y, imageHeight)
 					ray := camera.CastRay(u, v, rng1)
 					var rayColor Vec3
 					if p.x == debugX && p.y == debugY {
@@ -280,6 +280,11 @@ func main() {
 		fmt.Println("can't close file")
 		os.Exit(1)
 	}
+}
+
+// pixelSampleCoordinate maps a sample within a pixel to the camera viewport.
+func pixelSampleCoordinate(pixel int, offset float64, size int) float64 {
+	return (float64(pixel) + offset) / float64(size)
 }
 
 // parseDebugPixel parses the "-debug-pixel=x,y" flag. Input y is given in
