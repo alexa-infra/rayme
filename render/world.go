@@ -620,7 +620,8 @@ func (this *Translate) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
 	if !hit {
 		return false, noHit
 	}
-	return true, MakeHitRecord(ray, rec.t, rec.p.Move(this.offset), rec.n, rec.Material, rec.u, rec.v)
+	rec.p = rec.p.Move(this.offset)
+	return true, rec
 }
 
 func (this *Translate) boundingBox(t0, t1 float64) (bool, Aabb) {
@@ -639,11 +640,11 @@ func MakeTranslate(obj Hittable, displacement Vec3) *Translate {
 }
 
 func (this *Translate) pdfValue(origin Point3, v Vec3) float64 {
-	return this.obj.pdfValue(origin.Move(this.offset), v)
+	return this.obj.pdfValue(origin.Move(this.offset.Mul(-1)), v)
 }
 
 func (this *Translate) random(origin Point3, rng *RandExt) Vec3 {
-	return this.obj.random(origin.Move(this.offset), rng)
+	return this.obj.random(origin.Move(this.offset.Mul(-1)), rng)
 }
 
 type RotateY struct {
@@ -709,7 +710,9 @@ func (this *RotateY) hit(r Ray, tMin, tMax float64) (bool, HitRecord) {
 		Y: rec.n.Y,
 		Z: -this.sinTheta*rec.n.X + this.cosTheta*rec.n.Z,
 	}
-	return true, MakeHitRecord(rotated, rec.t, p, normal, rec.Material, rec.u, rec.v)
+	rec.p = p
+	rec.n = normal
+	return true, rec
 }
 
 type FlipFace struct {
