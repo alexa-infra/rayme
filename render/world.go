@@ -120,7 +120,7 @@ func (this *Sphere) hit(ray Ray, tMin, tMax float64) (bool, HitRecord) {
 }
 
 func (this *Sphere) boundingBox(t0, t1 float64) (bool, Aabb) {
-	r := this.Radius * math.Sqrt2
+	r := math.Abs(this.Radius)
 	radius := Vec3{X: r, Y: r, Z: r}
 	aabb := Aabb{
 		Min: this.Center.Move(radius.Mul(-1)),
