@@ -52,6 +52,18 @@ type Hittable interface {
 	random(origin Point3, rng *RandExt) Vec3
 }
 
+// DirectLight is implemented by lights whose sampling distribution depends
+// on the shading point or normal. Hittable's pdfValue/random pair remains
+// the compatibility path for geometric area lights.
+//
+// Both methods use a normalized wi. pdfDirect must describe exactly the
+// distribution used by sampleDirect, since it is also used to MIS-weight a
+// BSDF-sampled ray at the next vertex.
+type DirectLight interface {
+	sampleDirect(origin Point3, normal Vec3, rng *RandExt) (wi Vec3, pdf float64)
+	pdfDirect(origin Point3, normal Vec3, wi Vec3) float64
+}
+
 type hittableNoPdf struct{}
 
 func (this *hittableNoPdf) pdfValue(origin Point3, v Vec3) float64 {
@@ -228,7 +240,7 @@ func (this *HittableList) random(origin Point3, rng *RandExt) Vec3 {
 
 func GetRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) Vec3 {
 	// cameFromSpecular=true, bsdfPdf=0 for the primary ray: no prior NEE sample to weight against
-	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, rng, nil))
+	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, 0, rng, nil))
 }
 
 // BounceInfo is a diagnostic snapshot of one bounce along a traced path, for
@@ -253,11 +265,11 @@ type BounceInfo struct {
 // trace of the path, for inspecting a specific pixel's samples by hand.
 func GetRayColorTraced(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) (Vec3, []BounceInfo) {
 	trace := make([]BounceInfo, 0, maxDepth)
-	color := getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, rng, &trace)
+	color := getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, 0, rng, &trace)
 	return clampRadiance(color), trace
 }
 
-func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, cameFromSpecular bool, bsdfPdf float64, rng *RandExt, trace *[]BounceInfo) Vec3 {
+func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, cameFromSpecular bool, bsdfPdf, lightPdf float64, rng *RandExt, trace *[]BounceInfo) Vec3 {
 	if depth >= maxDepth {
 		if trace != nil {
 			*trace = append(*trace, BounceInfo{Depth: depth, EmitWeight: -1, Pdf: -1, RRProb: -1, Note: "max depth reached"})
@@ -275,8 +287,7 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 		// symmetric to the emissive-surface case below: this bounce may also
 		// have been reachable by NEE sampling the sky from the previous
 		// vertex, so weight by power heuristic to avoid double-counting it.
-		lightPdfHere := lights.pdfValue(r.Origin, r.Direction)
-		weight := powerHeuristic(bsdfPdf, lightPdfHere)
+		weight := powerHeuristic(bsdfPdf, lightPdf)
 		return bgColor.Mul(weight)
 	}
 
@@ -292,8 +303,7 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 				// this light may also have been reachable by NEE from the
 				// previous vertex; weight by power heuristic so we don't
 				// double-count it.
-				lightPdfHere := lights.pdfValue(r.Origin, r.Direction)
-				emitWeight = powerHeuristic(bsdfPdf, lightPdfHere)
+				emitWeight = powerHeuristic(bsdfPdf, lightPdf)
 				emitted = emittedRaw.Mul(emitWeight)
 			}
 		}
@@ -337,8 +347,10 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 	}
 
 	bsdfPdfNext := -1.0
+	lightPdfNext := -1.0
 	if !srec.isSpecular {
 		bsdfPdfNext = srec.pdf
+		lightPdfNext = directLightPdf(lights, rec.p, rec.n, srec.specular.Direction)
 	}
 
 	if trace != nil {
@@ -350,7 +362,7 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 		})
 	}
 
-	indirect := getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, srec.isSpecular, bsdfPdfNext, rng, trace)
+	indirect := getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, srec.isSpecular, bsdfPdfNext, lightPdfNext, rng, trace)
 	indirect = indirect.MulVec(srec.attenuation).Mul(1 / p)
 
 	return emitted.Add(direct).Add(indirect)
@@ -364,13 +376,12 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 // unoccluded sky (see SkyLight): its radiance is bgColor rather than a
 // surface's emission.
 func sampleDirectLight(r Ray, rec HitRecord, world Hittable, lights Hittable, bgColor Vec3, rng *RandExt) Vec3 {
-	lightDir := lights.random(rec.p, rng)
+	lightDir, lightPdfVal := sampleDirectLightDirection(lights, rec.p, rec.n, rng)
 	// MakeRayFromDirection normalizes; pdfValue must see that same normalized
 	// direction (lights.random returns a vector whose magnitude is the
 	// distance to the sampled point, not a unit vector, which would silently
 	// scale pdfValue's cosine term by that distance otherwise).
 	shadowRay := MakeRayFromDirection(rec.p, lightDir, r.Time)
-	lightPdfVal := lights.pdfValue(rec.p, shadowRay.Direction)
 	if lightPdfVal <= 0 {
 		return noColor
 	}
@@ -393,6 +404,31 @@ func sampleDirectLight(r Ray, rec HitRecord, world Hittable, lights Hittable, bg
 	bsdfCosine := rec.Material.BSDFCosine(r, rec, shadowRay)
 	weight := powerHeuristic(lightPdfVal, bsdfPdfVal)
 	return bsdfCosine.MulVec(le).Mul(weight / lightPdfVal)
+}
+
+// sampleDirectLightDirection obtains a direct-light sample and its matching
+// PDF. Geometric lights use the original Hittable API; directional lights
+// such as SkyLight can condition their distribution on the surface normal.
+func sampleDirectLightDirection(lights Hittable, origin Point3, normal Vec3, rng *RandExt) (Vec3, float64) {
+	if light, ok := lights.(DirectLight); ok {
+		return light.sampleDirect(origin, normal, rng)
+	}
+	wi := lights.random(origin, rng)
+	unitWi := wi.Normalize()
+	return wi, lights.pdfValue(origin, unitWi)
+}
+
+// directLightPdf returns the PDF with which the direct-light technique at a
+// vertex would have sampled wi. It is carried to the next vertex for MIS:
+// at that point the previous surface normal is no longer available.
+func directLightPdf(lights Hittable, origin Point3, normal Vec3, wi Vec3) float64 {
+	if lights == nil {
+		return 0
+	}
+	if light, ok := lights.(DirectLight); ok {
+		return light.pdfDirect(origin, normal, wi)
+	}
+	return lights.pdfValue(origin, wi)
 }
 
 type RectXY struct {
