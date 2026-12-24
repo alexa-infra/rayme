@@ -185,15 +185,25 @@ func MakeImageTexture(path string) (*ImageTexture, error) {
 	}, nil
 }
 
-// pixelAt maps a uv coordinate to integer image pixel coordinates. u/v == 1.0
+// wrapRepeat tiles a texture coordinate into [0,1]. Values already in range
+// are kept as is, so exactly 1.0 still maps to the last pixel, not the first.
+func wrapRepeat(t float64) float64 {
+	if t >= 0.0 && t <= 1.0 {
+		return t
+	}
+	return t - math.Floor(t)
+}
+
+// pixelAt maps a uv coordinate to integer image pixel coordinates,
+// repeating the texture outside [0,1]. u/v == 1.0
 // must map to the last valid pixel (size-1), not size: since image.Image.At
 // returns the zero Color for out-of-bounds points (which decodes to a
 // strong green for YCbCr-backed JPEGs), an unclamped size.X/size.Y index at
 // a texture-tile seam shows up as a bogus green patch rather than an
 // out-of-range panic.
 func (this *ImageTexture) pixelAt(u, v float64) (int, int) {
-	u = Clamp(u, 0.0, 1.0)
-	v = 1.0 - Clamp(v, 0.0, 1.0)
+	u = wrapRepeat(u)
+	v = 1.0 - wrapRepeat(v)
 	x := int(u * float64(this.Width))
 	if x >= this.Width {
 		x = this.Width - 1
