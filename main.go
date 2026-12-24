@@ -42,6 +42,7 @@ var (
 	imageWidthVar      = flag.Int("imagewidth", 0, "Image width in pixels, overriding the scene's default")
 	numWorkersVar      = flag.Int("workers", 0, "Number of workers")
 	tonemapVar         = flag.String("tonemap", "aces", "Tone mapping operator: \"aces\", \"reinhard\", or \"none\"")
+	modeVar            = flag.String("mode", "full", "Render mode: \"full\" (path tracing) or \"albedo\" (unlit surface color at the first hit; fast and noise-free, ignores -tonemap)")
 	debugPixel         = flag.String("debug-pixel", "", "trace every sample's bounce path for one pixel, e.g. \"120,340\" (coordinates as in output.png, origin top-left)")
 	adaptive           = flag.Bool("adaptive", true, "stop sampling a pixel early once its running variance converges, instead of always taking -samples samples")
 	adaptiveMinSamples = flag.Int("adaptive-min-samples", 8, "samples taken before adaptive sampling is allowed to stop a pixel early")
@@ -86,6 +87,23 @@ func main() {
 		tonemap = func(c Vec3) Vec3 { return c }
 	default:
 		fmt.Printf("unknown tonemap %q, want \"aces\", \"reinhard\", or \"none\"\n", *tonemapVar)
+		os.Exit(1)
+	}
+
+	albedoMode := false
+	switch *modeVar {
+	case "full":
+	case "albedo":
+		if *debugPixel != "" {
+			fmt.Println("-debug-pixel traces light paths, so it can't be used with -mode=albedo")
+			os.Exit(1)
+		}
+		albedoMode = true
+		// show surface colors undistorted by a tone curve; lights brighter
+		// than 1 just clip
+		tonemap = func(c Vec3) Vec3 { return c }
+	default:
+		fmt.Printf("unknown mode %q, want \"full\" or \"albedo\"\n", *modeVar)
 		os.Exit(1)
 	}
 
@@ -214,7 +232,9 @@ func main() {
 					v := pixelSampleCoordinate(p.y, s.Y, imageHeight)
 					ray := camera.CastRay(u, v, rng1)
 					var rayColor Vec3
-					if p.x == debugX && p.y == debugY {
+					if albedoMode {
+						rayColor = GetAlbedo(ray, bgColor, world)
+					} else if p.x == debugX && p.y == debugY {
 						var trace []BounceInfo
 						rayColor, trace = GetRayColorTraced(ray, bgColor, world, lights, maxDepth, rng1)
 						logPixelTrace(sampleIdx, u, v, rayColor, trace)

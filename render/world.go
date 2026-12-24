@@ -243,6 +243,29 @@ func GetRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth 
 	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, 0, rng, nil))
 }
 
+// GetAlbedo returns the unlit surface color at the ray's first hit, or bgColor
+// if it hits nothing. It takes no random samples and follows no bounces, so
+// it's a quick, noise-free way to check geometry, uvs and textures.
+func GetAlbedo(r Ray, bgColor Vec3, world Hittable) Vec3 {
+	hit, rec := world.hit(r, 0.001, 10000)
+	if !hit {
+		return bgColor
+	}
+	switch m := rec.Material.(type) {
+	case *Lambertian:
+		return m.albedo.GetValue(rec.u, rec.v, rec.p)
+	case *Metal:
+		return m.albedo
+	case *Glossy:
+		return m.albedo
+	case *DiffuseLight:
+		return m.emit.GetValue(rec.u, rec.v, rec.p)
+	default:
+		// no surface color of its own (e.g. Dielectric)
+		return Vec3{X: 1.0, Y: 1.0, Z: 1.0}
+	}
+}
+
 // BounceInfo is a diagnostic snapshot of one bounce along a traced path, for
 // use with GetRayColorTraced to inspect a single pixel's path by hand.
 type BounceInfo struct {
