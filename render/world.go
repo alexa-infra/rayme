@@ -7,17 +7,50 @@ import (
 )
 
 const (
-	rrStartBounce     = 16
-	rrMinProb         = 0.3
-	maxSampleRadiance = 3.0
+	rrStartBounce = 16
+	rrMinProb     = 0.3
 )
 
-func clampRadiance(c Vec3) Vec3 {
+// ClampMode selects which part of a sample's radiance is limited. Clamping
+// suppresses fireflies, but it loses energy, so it biases the image darker.
+type ClampMode int
+
+const (
+	// ClampNone leaves samples untouched: unbiased but noisy, for reference
+	// renders.
+	ClampNone ClampMode = iota
+	// ClampIndirect limits only light that arrives after a second bounce, so
+	// visible lights, their mirror reflections and direct lighting keep
+	// their full brightness.
+	ClampIndirect
+	// ClampAll limits the whole sample, including lights seen directly.
+	ClampAll
+)
+
+// RadianceClamp limits a sample's brightest channel to Max, scaling the other
+// channels with it to preserve hue. Max is ignored for ClampNone.
+type RadianceClamp struct {
+	Mode ClampMode
+	Max  float64
+}
+
+func (this RadianceClamp) apply(direct, indirect Vec3) Vec3 {
+	switch this.Mode {
+	case ClampIndirect:
+		return direct.Add(clampRadiance(indirect, this.Max))
+	case ClampAll:
+		return clampRadiance(direct.Add(indirect), this.Max)
+	default:
+		return direct.Add(indirect)
+	}
+}
+
+func clampRadiance(c Vec3, limit float64) Vec3 {
 	m := c.MaxComponent()
-	if m <= maxSampleRadiance {
+	if m <= limit {
 		return c
 	}
-	return c.Mul(maxSampleRadiance / m)
+	return c.Mul(limit / m)
 }
 
 // powerHeuristic combines two sampling techniques' pdfs (beta=2), giving
@@ -238,9 +271,9 @@ func (this *HittableList) random(origin Point3, rng *RandExt) Vec3 {
 	return this.Objects[idx].random(origin, rng)
 }
 
-func GetRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) Vec3 {
+func GetRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, clamp RadianceClamp, rng *RandExt) Vec3 {
 	// cameFromSpecular=true, bsdfPdf=0 for the primary ray: no prior NEE sample to weight against
-	return clampRadiance(getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, 0, rng, nil))
+	return clamp.apply(getRayColor(r, bgColor, world, lights, 0, maxDepth, true, false, 0, 0, rng, nil))
 }
 
 // GetAlbedo returns the unlit surface color at the ray's first hit, or bgColor
@@ -286,18 +319,24 @@ type BounceInfo struct {
 
 // GetRayColorTraced behaves like GetRayColor but also returns a per-bounce
 // trace of the path, for inspecting a specific pixel's samples by hand.
-func GetRayColorTraced(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, rng *RandExt) (Vec3, []BounceInfo) {
+func GetRayColorTraced(r Ray, bgColor Vec3, world Hittable, lights Hittable, maxDepth int, clamp RadianceClamp, rng *RandExt) (Vec3, []BounceInfo) {
 	trace := make([]BounceInfo, 0, maxDepth)
-	color := getRayColor(r, bgColor, world, lights, 0, maxDepth, true, 0, 0, rng, &trace)
-	return clampRadiance(color), trace
+	direct, indirect := getRayColor(r, bgColor, world, lights, 0, maxDepth, true, false, 0, 0, rng, &trace)
+	return clamp.apply(direct, indirect), trace
 }
 
-func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, cameFromSpecular bool, bsdfPdf, lightPdf float64, rng *RandExt, trace *[]BounceInfo) Vec3 {
+// getRayColor returns the radiance arriving along r, split for ClampIndirect.
+// directLight has scattered off at most one non-specular surface on its way to
+// the camera; indirectLight is everything else. pastDiffuse says whether the
+// path already has such a surface behind it. In that case only this hit's own
+// emission is still direct: it's the BSDF-sampled half of the previous
+// vertex's direct lighting, whose light-sampled half is counted there.
+func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int, maxDepth int, cameFromSpecular, pastDiffuse bool, bsdfPdf, lightPdf float64, rng *RandExt, trace *[]BounceInfo) (directLight, indirectLight Vec3) {
 	if depth >= maxDepth {
 		if trace != nil {
 			*trace = append(*trace, BounceInfo{Depth: depth, EmitWeight: -1, Pdf: -1, RRProb: -1, Note: "max depth reached"})
 		}
-		return noColor
+		return noColor, noColor
 	}
 	hit, rec := world.hit(r, 0.001, 10000)
 	if !hit {
@@ -305,13 +344,13 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 			*trace = append(*trace, BounceInfo{Depth: depth, EmitWeight: -1, Pdf: -1, RRProb: -1, Note: "left the scene (background)"})
 		}
 		if cameFromSpecular || lights == nil {
-			return bgColor
+			return bgColor, noColor
 		}
 		// symmetric to the emissive-surface case below: this bounce may also
 		// have been reachable by NEE sampling the sky from the previous
 		// vertex, so weight by power heuristic to avoid double-counting it.
 		weight := powerHeuristic(bsdfPdf, lightPdf)
-		return bgColor.Mul(weight)
+		return bgColor.Mul(weight), noColor
 	}
 
 	emittedRaw := noColor
@@ -341,7 +380,7 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 				Pdf: -1, RRProb: -1, Note: "no scatter (absorbed or emissive)",
 			})
 		}
-		return emitted
+		return emitted, noColor
 	}
 
 	direct := noColor
@@ -365,7 +404,10 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 					Pdf: -1, RRProb: rrProb, Note: "killed by Russian roulette",
 				})
 			}
-			return emitted.Add(direct)
+			if pastDiffuse {
+				return emitted, direct
+			}
+			return emitted.Add(direct), noColor
 		}
 	}
 
@@ -385,10 +427,12 @@ func getRayColor(r Ray, bgColor Vec3, world Hittable, lights Hittable, depth int
 		})
 	}
 
-	indirect := getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, srec.isSpecular, bsdfPdfNext, lightPdfNext, rng, trace)
-	indirect = indirect.MulVec(srec.attenuation).Mul(1 / p)
-
-	return emitted.Add(direct).Add(indirect)
+	nextDirect, nextIndirect := getRayColor(srec.specular, bgColor, world, lights, depth+1, maxDepth, srec.isSpecular, pastDiffuse || !srec.isSpecular, bsdfPdfNext, lightPdfNext, rng, trace)
+	throughput := srec.attenuation.Mul(1 / p)
+	if pastDiffuse {
+		return emitted, direct.Add(nextDirect.Add(nextIndirect).MulVec(throughput))
+	}
+	return emitted.Add(direct).Add(nextDirect.MulVec(throughput)), nextIndirect.MulVec(throughput)
 }
 
 // sampleDirectLight performs explicit next-event estimation: sample a point

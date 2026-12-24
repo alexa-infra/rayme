@@ -43,6 +43,8 @@ var (
 	numWorkersVar      = flag.Int("workers", 0, "Number of workers")
 	tonemapVar         = flag.String("tonemap", "aces", "Tone mapping operator: \"aces\", \"reinhard\", or \"none\"")
 	modeVar            = flag.String("mode", "full", "Render mode: \"full\" (path tracing) or \"albedo\" (unlit surface color at the first hit; fast and noise-free, ignores -tonemap)")
+	clampVar           = flag.String("clamp", "indirect", "Firefly clamping: \"indirect\" (limit only light from the second bounce on), \"all\" (limit whole samples; darkens lights and highlights), or \"none\" (unbiased; for references, combine with -adaptive=false and many -samples)")
+	clampMax           = flag.Float64("clamp-max", 3.0, "radiance limit for -clamp=all and -clamp=indirect; higher is less biased but noisier")
 	debugPixel         = flag.String("debug-pixel", "", "trace every sample's bounce path for one pixel, e.g. \"120,340\" (coordinates as in output.png, origin top-left)")
 	adaptive           = flag.Bool("adaptive", true, "stop sampling a pixel early once its running variance converges, instead of always taking -samples samples")
 	adaptiveMinSamples = flag.Int("adaptive-min-samples", 8, "samples taken before adaptive sampling is allowed to stop a pixel early")
@@ -87,6 +89,23 @@ func main() {
 		tonemap = func(c Vec3) Vec3 { return c }
 	default:
 		fmt.Printf("unknown tonemap %q, want \"aces\", \"reinhard\", or \"none\"\n", *tonemapVar)
+		os.Exit(1)
+	}
+
+	radianceClamp := RadianceClamp{Max: *clampMax}
+	switch *clampVar {
+	case "all":
+		radianceClamp.Mode = ClampAll
+	case "indirect":
+		radianceClamp.Mode = ClampIndirect
+	case "none":
+		radianceClamp.Mode = ClampNone
+	default:
+		fmt.Printf("unknown clamp %q, want \"all\", \"indirect\", or \"none\"\n", *clampVar)
+		os.Exit(1)
+	}
+	if radianceClamp.Mode != ClampNone && !(radianceClamp.Max > 0) {
+		fmt.Printf("-clamp-max must be positive, got %g\n", radianceClamp.Max)
 		os.Exit(1)
 	}
 
@@ -236,10 +255,10 @@ func main() {
 						rayColor = GetAlbedo(ray, bgColor, world)
 					} else if p.x == debugX && p.y == debugY {
 						var trace []BounceInfo
-						rayColor, trace = GetRayColorTraced(ray, bgColor, world, lights, maxDepth, rng1)
+						rayColor, trace = GetRayColorTraced(ray, bgColor, world, lights, maxDepth, radianceClamp, rng1)
 						logPixelTrace(sampleIdx, u, v, rayColor, trace)
 					} else {
-						rayColor = GetRayColor(ray, bgColor, world, lights, maxDepth, rng1)
+						rayColor = GetRayColor(ray, bgColor, world, lights, maxDepth, radianceClamp, rng1)
 					}
 					sumColor = sumColor.Add(rayColor)
 					n++
